@@ -1,0 +1,26 @@
+
+.layout {
+  min-height: 100vh;
+  background: rgb(255, 255, 255) ;
+
+  &-main {
+    // min-height: 100vh;
+    margin-left: 220px;
+
+  }
+
+  &-content {
+    min-height: calc(100vh - 76px);
+    padding: 28px 30px;
+  }
+}
+
+@media (max-width: 800px) {
+  .layout-main {
+    margin-left: 0;
+  }
+
+  .layout-content {
+    padding: 20px 16px;
+  }
+}

@@ -1,0 +1,55 @@
+
+
+:root{
+    --gold: #B99320;
+    --gold-light: #E9DC80;
+    --gold-dark: #80620F;
+    --text: #202020;
+    --muted: #858585;
+    --border: #E7E5DF;
+    --background: #F8F7F3;
+    --back-jaune : rgb(253, 245, 211);
+}
+
+html,
+body,
+button,
+input,
+textarea,
+select {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+
+/* Scrollbar globale */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f5f5f5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--gold);
+  border-radius: 10px;
+  transition: background 0.2s ease;
+
+  &:hover {
+    background: var(--gold-dark);
+  }
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold) #f5f5f5;
+}
