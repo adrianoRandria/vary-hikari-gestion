@@ -201,22 +201,22 @@ function Parametres() {
   };
 
   // Réinitialisation
-  const handleReset = async () => {
-    if (!isAdmin || saving) return;
+  // const handleReset = async () => {
+  //   if (!isAdmin || saving) return;
 
-    const confirmed = window.confirm(
-      "Voulez-vous vraiment réinitialiser tous les paramètres ?"
-    );
+  //   const confirmed = window.confirm(
+  //     "Voulez-vous vraiment réinitialiser tous les paramètres ?"
+  //   );
 
-    if (!confirmed) return;
+  //   if (!confirmed) return;
 
-    setCompany(defaultCompany);
-    setPreferences(defaultPreferences);
-    setNotifications(defaultNotifications);
+  //   setCompany(defaultCompany);
+  //   setPreferences(defaultPreferences);
+  //   setNotifications(defaultNotifications);
 
-    setSaved(false);
-    setError("");
-  };
+  //   setSaved(false);
+  //   setError("");
+  // };
 
   const handleResetAndSave = async () => {
     if (!isAdmin || saving) return;

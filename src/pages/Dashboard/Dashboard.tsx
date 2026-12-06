@@ -204,24 +204,24 @@ function Dashboard() {
     [products]
   );
 
-  const stockByProduct = useMemo(() => {
-    const stock = new Map<string, number>();
+  // const stockByProduct = useMemo(() => {
+  //   const stock = new Map<string, number>();
 
-    stockLots.forEach((lot) => {
-      stock.set(
-        lot.product_id,
-        (stock.get(lot.product_id) || 0) +
-          Number(lot.remaining_quantity || 0)
-      );
-    });
+  //   stockLots.forEach((lot) => {
+  //     stock.set(
+  //       lot.product_id,
+  //       (stock.get(lot.product_id) || 0) +
+  //         Number(lot.remaining_quantity || 0)
+  //     );
+  //   });
 
-    return stock;
-  }, [stockLots]);
+  //   return stock;
+  // }, [stockLots]);
 
-  const lowStockCount = useMemo(
-    () => 0,
-    []
-  );
+  // const lowStockCount = useMemo(
+  //   () => 0,
+  //   []
+  // );
 
   // Situation comptable : uniquement les transactions confirmées
   const confirmedTransactions = useMemo(

@@ -17,7 +17,7 @@ import {
 
 import Login from "../pages/Login/Login";
 import Dashboard from "../pages/Dashboard/Dashboard";
-import MainLayout from "../layouts/MainLayout";
+import MainLayout from "../Layouts/MainLayout";
 import Commandes from "../pages/Commandes/Commandes";
 import Produits from "../pages/Produits/Produits";
 import Stocks from "../pages/Stocks/Stocks";
