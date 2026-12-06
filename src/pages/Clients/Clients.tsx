@@ -185,10 +185,10 @@ function Clients() {
 
     if (!isAdmin || saving) return;
 
-    if (!form.name.trim() || !form.phone.trim()) {
-      setError("Le nom et le téléphone sont obligatoires.");
-      return;
-    }
+if (!form.name.trim()) {
+  setError("Le nom du client est obligatoire.");
+  return;
+}
 
     setSaving(true);
     setError("");
@@ -514,21 +514,20 @@ function Clients() {
                 </div>
 
                 <div className="clients-form-row">
-                  <div className="clients-form-group">
-                    <label>Téléphone *</label>
-                    <input
-                      type="tel"
-                      placeholder="034 XX XXX XX"
-                      value={form.phone}
-                      onChange={(event) =>
-                        setForm({
-                          ...form,
-                          phone: event.target.value,
-                        })
-                      }
-                      required
-                    />
-                  </div>
+                 <div className="clients-form-group">
+                  <label>Téléphone</label>
+                  <input
+                    type="tel"
+                    placeholder="034 XX XXX XX"
+                    value={form.phone}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        phone: event.target.value,
+                      })
+                    }
+                  />
+                </div>
 
                   <div className="clients-form-group">
                     <label>Email</label>

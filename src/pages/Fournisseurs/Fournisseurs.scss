@@ -587,3 +587,738 @@
     }
   }
 }
+
+/* ================================================
+   NOUVEAUX ÉLÉMENTS FOURNISSEURS ET ACHATS
+================================================ */
+
+/* Notifications */
+
+.fournisseurs {
+  &-notification {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 11px;
+
+    button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 25px;
+      height: 25px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    &.success {
+      border-color: #ccebdc;
+      background: #effaf4;
+      color: #25835e;
+
+      button {
+        color: #25835e;
+      }
+    }
+
+    &.error {
+      border-color: #f2d0d0;
+      background: #fff3f3;
+      color: #c34c4c;
+
+      button {
+        color: #c34c4c;
+      }
+    }
+  }
+
+  /* En-têtes des sections */
+
+  &-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 16px;
+
+    h3 {
+      margin: 0 0 5px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 10px;
+    }
+  }
+
+  /* Statuts des achats */
+
+  &-status {
+    &.pending {
+      color: #b17a20;
+      background: #fff5df;
+    }
+
+    &.partial {
+      color: #5279b7;
+      background: #edf3ff;
+    }
+
+    &.received {
+      color: #25835e;
+      background: #e8f6ef;
+    }
+
+    &.cancelled {
+      color: #c34c4c;
+      background: #ffeded;
+    }
+  }
+
+  /* Section des achats */
+
+  &-purchase-section {
+    overflow: hidden;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  &-purchase-cards {
+    grid-template-columns: repeat(4, 1fr);
+    padding: 0 14px 14px;
+  }
+
+  &-purchase-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 14px 14px;
+    padding: 13px 15px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fcfcfc;
+
+    span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    strong {
+      color: var(--gold-dark);
+      font-size: 13px;
+      font-weight: 600;
+    }
+  }
+
+  /* Historique des achats */
+
+  &-purchase-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    .fournisseurs-purchase-item {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: white;
+
+      > div:first-child,
+      > div:nth-child(2) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+
+        strong {
+          font-size: 11px;
+          font-weight: 600;
+        }
+
+        span {
+          color: var(--muted);
+          font-size: 10px;
+        }
+      }
+    }
+  }
+
+  &-purchase-products {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+
+    p {
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10px;
+    }
+  }
+
+  &-purchase-notes {
+    padding: 9px 11px !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: #fafafa !important;
+  }
+
+  /* Formulaire d'achat */
+
+  &-purchase-modal {
+    max-width: 720px;
+  }
+
+  &-purchase-form-products {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 17px 17px;
+  }
+
+  &-subsection-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    > div {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+
+      svg {
+        color: var(--gold-dark);
+      }
+
+      strong {
+        font-size: 11px;
+        font-weight: 600;
+      }
+    }
+
+    button {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: white;
+      color: var(--gold-dark);
+      font-family: inherit;
+      font-size: 10px;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--back-jaune);
+      }
+    }
+  }
+
+  &-purchase-form-item {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fdfdfd;
+  }
+
+  &-form-inline {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    align-items: end;
+  }
+
+  &-line-total {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    color: var(--gold-dark);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  &-purchase-item-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+
+    span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    button {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      border: none;
+      border-radius: 5px;
+      background: #fff1f1;
+      color: #c34c4c;
+      font-family: inherit;
+      font-size: 10px;
+      cursor: pointer;
+    }
+  }
+
+  &-purchase-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 17px 15px;
+    padding: 11px;
+    border: 1px solid #f0e2c4;
+    border-radius: 7px;
+    background: #fffbf2;
+    color: #97722f;
+    font-size: 10px;
+    line-height: 1.6;
+
+    svg {
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+  }
+
+  /* Réception */
+
+  &-reception-modal {
+    max-width: 620px;
+  }
+
+  &-reception-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 15px 17px;
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 11px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fafafa;
+
+      span {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      strong {
+        font-size: 11px;
+        font-weight: 600;
+      }
+    }
+  }
+
+  &-reception-list {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 0 17px 17px;
+  }
+
+  &-reception-item {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+  }
+
+  &-reception-product {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    strong {
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+  }
+
+  &-reception-progress {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 9px;
+      border-radius: 6px;
+      background: #f8f8f8;
+
+      span {
+        color: var(--muted);
+        font-size: 9px;
+      }
+
+      strong {
+        font-size: 10px;
+        font-weight: 600;
+      }
+    }
+  }
+
+  &-received-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #25835e;
+    font-size: 10px;
+  }
+
+  &-reception-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--back-jaune);
+    color: var(--gold-dark);
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+
+    &:hover {
+      background: rgb(255, 247, 231);
+    }
+  }
+}
+
+/* ================================================
+   RESPONSIVE
+================================================ */
+
+@media (max-width: 1000px) {
+  .fournisseurs {
+    &-purchase-cards {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    &-purchase-modal {
+      max-width: 650px;
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .fournisseurs {
+    &-header-actions {
+      width: 100%;
+
+      button {
+        flex: 1;
+        justify-content: center;
+      }
+    }
+
+    &-section-header {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    &-purchase-cards {
+      grid-template-columns: 1fr 1fr;
+      padding: 0 10px 10px;
+    }
+
+    &-purchase-total {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    &-form-inline {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    &-line-total {
+      min-height: auto;
+    }
+
+    &-reception-product {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    &-reception-progress {
+      grid-template-columns: 1fr;
+    }
+
+    &-purchase-modal,
+    &-reception-modal {
+      max-height: 90vh;
+    }
+
+    &-purchase-info {
+      margin-left: 12px;
+      margin-right: 12px;
+    }
+  }
+}
+// ================================================
+// SITUATION FINANCIÈRE FOURNISSEUR
+// ================================================
+
+.fournisseurs-financial {
+  margin: 20px 0;
+  padding: 15px;
+  background: #fff;
+  border: 1px solid #eeeae0;
+  border-radius: 9px;
+}
+
+.fournisseurs-financial-header {
+  margin-bottom: 13px;
+
+  h4 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 650;
+    color: #292929;
+  }
+
+  p {
+    margin: 4px 0 0;
+    font-size: 10px;
+    color: #888;
+  }
+}
+
+.fournisseurs-financial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.fournisseurs-financial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  background: #f8f8f7;
+  border: 1px solid #efefec;
+  border-radius: 7px;
+
+  span {
+    font-size: 10px;
+    color: #777;
+  }
+
+  strong {
+    font-size: 12px;
+    color: #292929;
+    font-weight: 650;
+  }
+
+  &.paid strong {
+    color: #27845b;
+  }
+
+  &.pending strong {
+    color: #b18427;
+  }
+
+  &.remaining strong {
+    color: #bd6840;
+  }
+
+  &.available {
+    grid-column: 1 / -1;
+    background: #fbf8ef;
+    border-color: #eee4c9;
+
+    strong {
+      color: #98721f;
+    }
+  }
+}
+
+// ================================================
+// SITUATION FINANCIÈRE PAR ACHAT
+// ================================================
+
+.fournisseurs-purchase-financial {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 13px;
+  padding: 12px;
+  background: #f8f8f7;
+  border-radius: 7px;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+
+    span {
+      font-size: 9px;
+      color: #888;
+    }
+
+    strong {
+      font-size: 10px;
+      color: #333;
+
+      &.paid {
+        color: #27845b;
+      }
+
+      &.pending {
+        color: #b18427;
+      }
+
+      &.remaining {
+        color: #bd6840;
+      }
+    }
+  }
+}
+
+
+.fournisseurs-payment-history {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #eee;
+
+  .fournisseurs-payment-history-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+
+    strong {
+      font-size: 10px;
+      color: #333;
+    }
+
+    span {
+      font-size: 9px;
+      color: #999;
+    }
+  }
+}
+
+.fournisseurs-no-payment {
+  margin: 0;
+  padding: 10px;
+  color: #999;
+  font-size: 10px;
+  text-align: center;
+  background: #fafafa;
+  border-radius: 6px;
+}
+
+.fournisseurs-payment-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f0f0;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    strong {
+      font-size: 11px;
+      color: #333;
+    }
+
+    span {
+      font-size: 9px;
+      color: #888;
+    }
+
+    p {
+      margin: 2px 0 0;
+      font-size: 9px;
+      color: #777;
+    }
+  }
+}
+
+.fournisseurs-payment-status {
+  flex-shrink: 0;
+  padding: 4px 7px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+
+  &.confirmed {
+    color: #27845b;
+    background: #eaf6ef;
+  }
+
+  &.pending {
+    color: #a77a1d;
+    background: #fbf3df;
+  }
+}
+
+@media (max-width: 480px) {
+  .fournisseurs-financial-grid,
+  .fournisseurs-purchase-financial {
+    grid-template-columns: 1fr;
+  }
+
+  .fournisseurs-financial-card.available {
+    grid-column: auto;
+  }
+}

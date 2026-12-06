@@ -1,5 +1,5 @@
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Wallet,
   TrendingUp,
@@ -12,10 +12,12 @@ import {
   X,
   Receipt,
 } from "lucide-react";
+import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import "./Comptabilite.scss";
 
 type Category =
+  | "Paiement client"
   | "Paiement fournisseur"
   | "Dépense"
   | "Transfert"
@@ -35,20 +37,106 @@ interface Transaction {
   paymentMethod: string;
   status: Status;
   notes: string;
+  orderId: string | null;
+  supplierPurchaseId: string | null;
+}
+interface SupplierPurchase {
+  id: string;
+  reference: string;
+  supplierId: string;
+  supplierName: string;
+  status: string;
+  totalCost: number;
+  transportCost: number;
+  paidAmount: number;
+  pendingAmount: number;
+  remainingAmount: number;
+  availableAmount: number;
+}
+interface OrderInfo {
+  id: string;
+  reference: string;
+  customer_id: string | null;
+}
+
+interface CustomerInfo {
+  id: string;
+  name: string;
+}
+
+interface SupplierInfo {
+  id: string;
+  name: string;
 }
 
 const formatAmount = (amount: number) =>
-  new Intl.NumberFormat("fr-FR").format(amount) + " Ar";
+  new Intl.NumberFormat("fr-FR", {
+    maximumFractionDigits: 2,
+  }).format(amount) + " Ar";
 
-const formatDate = (date: string) =>
-  new Date(date + "T00:00:00").toLocaleDateString("fr-FR");
+const formatDate = (date: string) => {
+  if (!date) return "—";
 
-const today = () => new Date().toISOString().split("T")[0];
+  const datePart = date.slice(0, 10);
+  const parsedDate = new Date(datePart + "T00:00:00");
+
+  return parsedDate.toLocaleDateString("fr-FR");
+};
+
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const getCategoryLabel = (category: string): Category => {
+  switch (category) {
+    case "customer_payment":
+      return "Paiement client";
+    case "supplier_payment":
+      return "Paiement fournisseur";
+    case "expense":
+      return "Dépense";
+    case "transfer":
+      return "Transfert";
+    default:
+      return "Autre sortie";
+  }
+};
+
+const getCategoryValue = (category: Category) => {
+  switch (category) {
+    case "Paiement client":
+      return "customer_payment";
+    case "Paiement fournisseur":
+      return "supplier_payment";
+    case "Dépense":
+      return "expense";
+    case "Transfert":
+      return "transfer";
+    default:
+      return "other";
+  }
+};
+
+const getDirectionLabel = (direction: string): Direction =>
+  direction === "incoming" ? "Entrée" : "Sortie";
+
+const getStatusLabel = (status: string): Status =>
+  status === "pending" ? "En attente" : "Confirmé";
 
 function Comptabilite() {
   const { isAdmin } = useAuth();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [supplierPurchases, setSupplierPurchases] = useState<SupplierPurchase[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notification, setNotification] = useState("");
 
   const [search, setSearch] = useState("");
   const [filterDirection, setFilterDirection] = useState("Tous");
@@ -67,9 +155,224 @@ function Comptabilite() {
     paymentMethod: "Espèces",
     status: "Confirmé" as Status,
     notes: "",
+    supplierPurchaseId: "",
   });
 
-  // Calcul du solde uniquement avec les transactions confirmées
+  const selectedPurchase = supplierPurchases.find(
+    (purchase) => purchase.id === form.supplierPurchaseId
+  );
+
+  // Chargement des données depuis Supabase
+  const loadData = async () => {
+    setLoading(true);
+    setNotification("");
+
+    try {
+      const [
+        transactionsResult,
+        ordersResult,
+        purchasesResult,
+        customersResult,
+        suppliersResult,
+        purchaseItemsResult,
+      ] = await Promise.all([
+        supabase
+          .from("accounting_transactions")
+          .select("*")
+          .order("transaction_date", { ascending: false }),
+
+        supabase
+          .from("orders")
+          .select("id, reference, customer_id"),
+
+       supabase
+        .from("supplier_purchases")
+        .select("id, reference, supplier_id, status, transport_cost")
+        .neq("status", "cancelled")
+        .order("created_at", { ascending: false }),
+
+        supabase
+          .from("customers")
+          .select("id, name"),
+
+        supabase
+          .from("suppliers")
+          .select("id, name"),
+
+        supabase
+          .from("supplier_purchase_items")
+          .select("purchase_id, total_cost"),
+      ]);
+
+      if (transactionsResult.error) throw transactionsResult.error;
+      if (ordersResult.error) throw ordersResult.error;
+      if (purchasesResult.error) throw purchasesResult.error;
+      if (customersResult.error) throw customersResult.error;
+      if (suppliersResult.error) throw suppliersResult.error;
+      if (purchaseItemsResult.error) throw purchaseItemsResult.error;
+
+      const transactionsData = transactionsResult.data ?? [];
+      const orders = (ordersResult.data ?? []) as OrderInfo[];
+      const purchases = purchasesResult.data ?? [];
+      const customers = (customersResult.data ?? []) as CustomerInfo[];
+      const suppliers = (suppliersResult.data ?? []) as SupplierInfo[];
+      const purchaseItems = purchaseItemsResult.data ?? [];
+
+      const customerMap = new Map(
+        customers.map((customer) => [customer.id, customer.name])
+      );
+
+      const supplierMap = new Map(
+        suppliers.map((supplier) => [supplier.id, supplier.name])
+      );
+
+      const orderMap = new Map(
+        orders.map((order) => [order.id, order])
+      );
+
+      const purchaseMap = new Map(
+        purchases.map((purchase) => [purchase.id, purchase])
+      );
+
+      // Calcul des montants commandés par approvisionnement
+      const purchaseTotalMap = new Map<string, number>();
+
+      purchaseItems.forEach((item) => {
+        const currentTotal = purchaseTotalMap.get(item.purchase_id) || 0;
+
+        purchaseTotalMap.set(
+          item.purchase_id,
+          currentTotal + Number(item.total_cost || 0)
+        );
+      });
+
+      // Calcul des paiements confirmés et en attente
+      const purchasePaidMap = new Map<string, number>();
+      const purchasePendingMap = new Map<string, number>();
+
+      transactionsData.forEach((transaction) => {
+        if (
+          transaction.category !== "supplier_payment" ||
+          transaction.direction !== "outgoing" ||
+          !transaction.supplier_purchase_id
+        ) {
+          return;
+        }
+
+        const purchaseId = transaction.supplier_purchase_id;
+        const amount = Number(transaction.amount || 0);
+
+        if (transaction.status === "confirmed") {
+          const current = purchasePaidMap.get(purchaseId) || 0;
+          purchasePaidMap.set(purchaseId, current + amount);
+        }
+
+        if (transaction.status === "pending") {
+          const current = purchasePendingMap.get(purchaseId) || 0;
+          purchasePendingMap.set(purchaseId, current + amount);
+        }
+      });
+
+      // Préparation des approvisionnements avec leur situation financière
+     const formattedPurchases: SupplierPurchase[] = purchases.map((purchase) => {
+      const productTotal = purchaseTotalMap.get(purchase.id) || 0;
+      const transportCost = Number(purchase.transport_cost || 0);
+      const totalCost = productTotal + transportCost;
+
+      const paidAmount = purchasePaidMap.get(purchase.id) || 0;
+      const pendingAmount = purchasePendingMap.get(purchase.id) || 0;
+
+      return {
+        id: purchase.id,
+        reference: purchase.reference,
+        supplierId: purchase.supplier_id,
+        supplierName:
+          supplierMap.get(purchase.supplier_id) || "Fournisseur inconnu",
+        status: purchase.status,
+        totalCost,
+        transportCost,
+        paidAmount,
+        pendingAmount,
+        remainingAmount: Math.max(0, totalCost - paidAmount),
+        availableAmount: Math.max(
+          0,
+          totalCost - paidAmount - pendingAmount
+        ),
+      };
+    });
+
+      setSupplierPurchases(formattedPurchases);
+
+      // Préparation de l'historique comptable
+      const formattedTransactions: Transaction[] = transactionsData.map((row) => {
+        const order = row.order_id
+          ? orderMap.get(row.order_id)
+          : undefined;
+
+        const purchase = row.supplier_purchase_id
+          ? purchaseMap.get(row.supplier_purchase_id)
+          : undefined;
+
+        const customerName = order?.customer_id
+          ? customerMap.get(order.customer_id)
+          : undefined;
+
+        const supplierName = purchase
+          ? supplierMap.get(purchase.supplier_id)
+          : undefined;
+
+        let party = row.party || "";
+
+        if (!party && customerName) {
+          party = customerName;
+        }
+
+        if (!party && supplierName) {
+          party = supplierName;
+        }
+
+        if (!party && order?.reference) {
+          party = `Commande ${order.reference}`;
+        }
+
+        if (!party && purchase?.reference) {
+          party = `Approvisionnement ${purchase.reference}`;
+        }
+
+        if (!party) {
+          party = row.description || "—";
+        }
+
+        return {
+          id: row.id,
+          reference: `TR-${row.id.slice(0, 8).toUpperCase()}`,
+          date: row.transaction_date,
+          category: getCategoryLabel(row.category),
+          direction: getDirectionLabel(row.direction),
+          party,
+          amount: Number(row.amount),
+          paymentMethod: row.payment_method || "—",
+          status: getStatusLabel(row.status),
+          notes: row.notes || row.description || "",
+          orderId: row.order_id,
+          supplierPurchaseId: row.supplier_purchase_id,
+        };
+      });
+
+      setTransactions(formattedTransactions);
+    } catch (error) {
+      console.error("Erreur de chargement comptable :", error);
+      setNotification("Impossible de charger les données comptables.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  // Calcul du solde avec les transactions confirmées
   const balance = useMemo(() => {
     return transactions.reduce((total, transaction) => {
       if (transaction.status !== "Confirmé") return total;
@@ -89,7 +392,7 @@ function Comptabilite() {
         (transaction) =>
           transaction.status === "Confirmé" &&
           transaction.direction === "Entrée" &&
-          transaction.date.startsWith(month)
+          transaction.date.slice(0, 7) === month
       )
       .reduce((total, transaction) => total + transaction.amount, 0);
   }, [transactions]);
@@ -103,7 +406,7 @@ function Comptabilite() {
         (transaction) =>
           transaction.status === "Confirmé" &&
           transaction.direction === "Sortie" &&
-          transaction.date.startsWith(month)
+          transaction.date.slice(0, 7) === month
       )
       .reduce((total, transaction) => total + transaction.amount, 0);
   }, [transactions]);
@@ -141,23 +444,26 @@ function Comptabilite() {
   const handleCategoryChange = (category: Category) => {
     if (!isAdmin) return;
 
-    setForm({
-      ...form,
+    setForm((previous) => ({
+      ...previous,
       category,
       direction: "Sortie",
       status: category === "Transfert" ? "En attente" : "Confirmé",
-    });
+      party: "",
+      supplierPurchaseId: "",
+      amount: "",
+    }));
   };
 
   // Changement du sens d'un transfert
   const handleDirectionChange = (direction: Direction) => {
     if (!isAdmin) return;
 
-    setForm({
-      ...form,
+    setForm((previous) => ({
+      ...previous,
       direction,
       status: "En attente",
-    });
+    }));
   };
 
   // Réinitialisation du formulaire
@@ -171,52 +477,211 @@ function Comptabilite() {
       paymentMethod: "Espèces",
       status: "Confirmé",
       notes: "",
+      supplierPurchaseId: "",
     });
   };
 
-  // Ajout d'une transaction
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  // Sélection d'un approvisionnement fournisseur
+  const handlePurchaseChange = (purchaseId: string) => {
+    const purchase = supplierPurchases.find(
+      (item) => item.id === purchaseId
+    );
+
+    setForm((previous) => ({
+      ...previous,
+      supplierPurchaseId: purchaseId,
+      party: purchase?.supplierName || "",
+      amount: "",
+    }));
+  };
+
+  // Ajout d'une transaction dans Supabase
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isAdmin) return;
+    if (!isAdmin || saving) return;
 
     const amount = Number(form.amount);
 
-    if (!form.party.trim() || !amount || amount <= 0) return;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setNotification("Veuillez saisir un montant valide.");
+      return;
+    }
 
-    const transaction: Transaction = {
-      id: crypto.randomUUID(),
-      reference: `TR-${Date.now().toString().slice(-8)}`,
-      date: form.date,
-      category: form.category,
-      direction: form.direction,
-      party: form.party.trim(),
-      amount,
-      paymentMethod: form.paymentMethod,
-      // Un transfert doit toujours être vérifié avant confirmation.
-      status: form.category === "Transfert" ? "En attente" : form.status,
-      notes: form.notes.trim(),
-    };
+    if (form.category === "Paiement fournisseur" && !form.supplierPurchaseId) {
+      setNotification("Veuillez sélectionner un approvisionnement.");
+      return;
+    }
 
-    setTransactions((previous) => [transaction, ...previous]);
+    if (form.category !== "Paiement fournisseur" && !form.party.trim()) {
+      setNotification("Veuillez renseigner le bénéficiaire ou l'origine.");
+      return;
+    }
 
-    resetForm();
-    setShowForm(false);
-  };
+    const isTransfer = form.category === "Transfert";
 
-  // Confirmation après vérification réelle du mouvement d'argent
-  const confirmTransaction = (id: string) => {
-    if (!isAdmin) return;
+    const status = isTransfer
+      ? "pending"
+      : form.status === "Confirmé"
+        ? "confirmed"
+        : "pending";
 
-    setTransactions((previous) =>
-      previous.map((transaction) =>
-        transaction.id === id
-          ? { ...transaction, status: "Confirmé" }
-          : transaction
-      )
+    const transactionDate = new Date(
+      `${form.date}T12:00:00`
+    ).toISOString();
+
+    const purchase = supplierPurchases.find(
+      (item) => item.id === form.supplierPurchaseId
     );
 
-    setSelectedTransaction(null);
+    if (form.category === "Paiement fournisseur") {
+      if (!purchase) {
+        setNotification("Approvisionnement introuvable.");
+        return;
+      }
+
+      if (purchase.availableAmount <= 0) {
+        setNotification(
+          "Aucun montant disponible pour cet approvisionnement."
+        );
+        return;
+      }
+
+      if (amount > purchase.availableAmount) {
+        setNotification(
+          `Montant trop élevé. Disponible : ${formatAmount(
+            purchase.availableAmount
+          )}.`
+        );
+        return;
+      }
+    }
+
+    const party =
+      form.category === "Paiement fournisseur"
+        ? purchase?.supplierName || ""
+        : form.party.trim();
+
+    setSaving(true);
+    setNotification("");
+
+    try {
+      if (form.category === "Paiement fournisseur") {
+        // Paiement fournisseur : utilisation obligatoire de la RPC
+        const { error } = await supabase.rpc("register_supplier_payment", {
+          p_purchase_id: form.supplierPurchaseId,
+          p_amount: amount,
+          p_transaction_date: transactionDate,
+          p_payment_method: form.paymentMethod,
+          p_notes: form.notes.trim() || null,
+          p_status: status,
+        });
+
+        if (error) throw error;
+      } else {
+        // Autres opérations : insertion classique
+        const { error } = await supabase
+          .from("accounting_transactions")
+          .insert({
+            category: getCategoryValue(form.category),
+            direction: form.direction === "Entrée" ? "incoming" : "outgoing",
+            status,
+            amount,
+            transaction_date: transactionDate,
+            supplier_purchase_id: null,
+            order_id: null,
+            party,
+            payment_method: form.paymentMethod,
+            notes: form.notes.trim() || null,
+            description: form.notes.trim() || null,
+          });
+
+        if (error) throw error;
+      }
+
+      resetForm();
+      setShowForm(false);
+
+      await loadData();
+
+      setNotification("Opération enregistrée avec succès.");
+    } catch (error) {
+      console.error("Erreur d'enregistrement :", error);
+
+      const message =
+        error && typeof error === "object" && "message" in error
+          ? String(error.message)
+          : "";
+
+      setNotification(
+        message
+          ? `Impossible d'enregistrer : ${message}`
+          : "Impossible d'enregistrer l'opération. Vérifiez les informations."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Confirmation réelle d'une transaction en attente
+  const confirmTransaction = async (id: string) => {
+    if (!isAdmin || saving) return;
+
+    const transaction = transactions.find((item) => item.id === id);
+
+    if (!transaction) {
+      setNotification("Transaction introuvable.");
+      return;
+    }
+
+    if (transaction.status !== "En attente") {
+      setNotification("Cette opération n'est plus en attente.");
+      return;
+    }
+
+    setSaving(true);
+    setNotification("");
+
+    try {
+      if (transaction.category === "Paiement fournisseur") {
+        // Confirmation sécurisée du paiement fournisseur
+        const { error } = await supabase.rpc("confirm_supplier_payment", {
+          p_transaction_id: id,
+        });
+
+        if (error) throw error;
+      } else {
+        // Confirmation des autres opérations
+        const { error } = await supabase
+          .from("accounting_transactions")
+          .update({ status: "confirmed" })
+          .eq("id", id)
+          .eq("status", "pending");
+
+        if (error) throw error;
+      }
+
+      setSelectedTransaction(null);
+
+      await loadData();
+
+      setNotification("Opération confirmée avec succès.");
+    } catch (error) {
+      console.error("Erreur de confirmation :", error);
+
+      const message =
+        error && typeof error === "object" && "message" in error
+          ? String(error.message)
+          : "";
+
+      setNotification(
+        message
+          ? `Impossible de confirmer : ${message}`
+          : "Impossible de confirmer cette opération."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -230,7 +695,10 @@ function Comptabilite() {
         {isAdmin && (
           <button
             className="comptabilite-add-button"
-            onClick={() => setShowForm(true)}
+            onClick={() => {
+              setNotification("");
+              setShowForm(true);
+            }}
           >
             <Plus size={15} />
             Nouvelle opération
@@ -238,11 +706,17 @@ function Comptabilite() {
         )}
       </div>
 
+      {notification && (
+        <div className="comptabilite-notification">
+          {notification}
+        </div>
+      )}
+
       {/* Solde principal */}
       <div className="comptabilite-balance">
         <div className="comptabilite-balance-info">
           <span>Solde actuel du comptable</span>
-          <h3>{formatAmount(balance)}</h3>
+          <h3>{loading ? "Chargement..." : formatAmount(balance)}</h3>
           <p>Solde calculé à partir des mouvements confirmés</p>
         </div>
 
@@ -260,7 +734,7 @@ function Comptabilite() {
 
           <div>
             <span>Entrées du mois</span>
-            <h3>{formatAmount(monthlyIncome)}</h3>
+            <h3>{loading ? "..." : formatAmount(monthlyIncome)}</h3>
           </div>
         </div>
 
@@ -271,7 +745,7 @@ function Comptabilite() {
 
           <div>
             <span>Sorties du mois</span>
-            <h3>{formatAmount(monthlyExpenses)}</h3>
+            <h3>{loading ? "..." : formatAmount(monthlyExpenses)}</h3>
           </div>
         </div>
 
@@ -282,7 +756,7 @@ function Comptabilite() {
 
           <div>
             <span>En attente</span>
-            <h3>{formatAmount(pendingAmount)}</h3>
+            <h3>{loading ? "..." : formatAmount(pendingAmount)}</h3>
           </div>
         </div>
       </div>
@@ -384,7 +858,15 @@ function Comptabilite() {
             </thead>
 
             <tbody>
-              {filteredTransactions.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={8}>
+                    <div className="comptabilite-empty">
+                      Chargement des opérations...
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredTransactions.length > 0 ? (
                 filteredTransactions.map((transaction) => (
                   <tr key={transaction.id}>
                     <td className="comptabilite-reference">
@@ -454,11 +936,11 @@ function Comptabilite() {
         </div>
       </section>
 
-      {/* Formulaire d'ajout : administrateur uniquement */}
+      {/* Formulaire d'ajout */}
       {showForm && isAdmin && (
         <div
           className="comptabilite-overlay"
-          onClick={() => setShowForm(false)}
+          onClick={() => !saving && setShowForm(false)}
         >
           <div
             className="comptabilite-modal"
@@ -470,7 +952,11 @@ function Comptabilite() {
                 <p>Enregistrez un mouvement d'argent.</p>
               </div>
 
-              <button onClick={() => setShowForm(false)}>
+              <button
+                type="button"
+                onClick={() => !saving && setShowForm(false)}
+                disabled={saving}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -484,6 +970,7 @@ function Comptabilite() {
                     onChange={(event) =>
                       handleCategoryChange(event.target.value as Category)
                     }
+                    disabled={saving}
                   >
                     <option value="Paiement fournisseur">
                       Paiement fournisseur
@@ -502,6 +989,7 @@ function Comptabilite() {
                       onChange={(event) =>
                         handleDirectionChange(event.target.value as Direction)
                       }
+                      disabled={saving}
                     >
                       <option value="Sortie">
                         Vers l'entreprise (sortie)
@@ -513,27 +1001,106 @@ function Comptabilite() {
                   </div>
                 )}
 
-                <div className="comptabilite-field">
-                  <label>
-                    {form.direction === "Entrée"
-                      ? "Origine du transfert"
-                      : form.category === "Paiement fournisseur"
-                        ? "Fournisseur"
+                {form.category === "Paiement fournisseur" && (
+                  <>
+                    <div className="comptabilite-field">
+                      <label>Approvisionnement concerné</label>
+                      <select
+                        value={form.supplierPurchaseId}
+                        onChange={(event) =>
+                          handlePurchaseChange(event.target.value)
+                        }
+                        required
+                        disabled={saving}
+                      >
+                        <option value="">
+                          Sélectionner un approvisionnement
+                        </option>
+
+                        {supplierPurchases.map((purchase) => (
+                          <option key={purchase.id} value={purchase.id}>
+                            {purchase.reference} — {purchase.supplierName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {selectedPurchase && (
+                      <div className="comptabilite-purchase-summary">
+                        <div>
+                          <span>Montant total commandé</span>
+                          <strong>
+                            {formatAmount(selectedPurchase.totalCost)}
+                          </strong>
+                        </div>
+                        <div>
+                        <span>Frais de transport</span>
+                        <strong>
+                          {formatAmount(selectedPurchase.transportCost)}
+                        </strong>
+                      </div>
+
+                        <div>
+                          <span>Déjà payé</span>
+                          <strong className="success">
+                            {formatAmount(selectedPurchase.paidAmount)}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>Paiements en attente</span>
+                          <strong className="warning">
+                            {formatAmount(selectedPurchase.pendingAmount)}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>Reste à payer</span>
+                          <strong>
+                            {formatAmount(selectedPurchase.remainingAmount)}
+                          </strong>
+                        </div>
+
+                        <div className="available">
+                          <span>Disponible pour un nouveau paiement</span>
+                          <strong>
+                            {formatAmount(selectedPurchase.availableAmount)}
+                          </strong>
+                        </div>
+
+                        {selectedPurchase.availableAmount <= 0 && (
+                          <p className="comptabilite-purchase-warning">
+                            Aucun montant disponible pour ce nouvel
+                            enregistrement.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {form.category !== "Paiement fournisseur" && (
+                  <div className="comptabilite-field">
+                    <label>
+                      {form.direction === "Entrée"
+                        ? "Origine du transfert"
                         : form.category === "Dépense"
                           ? "Bénéficiaire / Motif"
                           : "Destinataire / Motif"}
-                  </label>
+                    </label>
 
-                  <input
-                    type="text"
-                    placeholder="Nom ou description..."
-                    value={form.party}
-                    onChange={(event) =>
-                      setForm({ ...form, party: event.target.value })
-                    }
-                    required
-                  />
-                </div>
+                    <input
+                      type="text"
+                      placeholder="Nom ou description..."
+                      value={form.party}
+                      onChange={(event) =>
+                        setForm({ ...form, party: event.target.value })
+                      }
+                      required
+                      disabled={saving}
+                    />
+                  </div>
+                )}
 
                 <div className="comptabilite-form-row">
                   <div className="comptabilite-field">
@@ -541,12 +1108,24 @@ function Comptabilite() {
                     <input
                       type="number"
                       min="1"
+                      step="any"
+                      max={
+                        form.category === "Paiement fournisseur"
+                          ? selectedPurchase?.availableAmount
+                          : undefined
+                      }
                       placeholder="Ex : 150000"
                       value={form.amount}
                       onChange={(event) =>
                         setForm({ ...form, amount: event.target.value })
                       }
                       required
+                      disabled={
+                        saving ||
+                        (form.category === "Paiement fournisseur" &&
+                          (!selectedPurchase ||
+                            selectedPurchase.availableAmount <= 0))
+                      }
                     />
                   </div>
 
@@ -559,6 +1138,7 @@ function Comptabilite() {
                         setForm({ ...form, date: event.target.value })
                       }
                       required
+                      disabled={saving}
                     />
                   </div>
                 </div>
@@ -570,6 +1150,7 @@ function Comptabilite() {
                     onChange={(event) =>
                       setForm({ ...form, paymentMethod: event.target.value })
                     }
+                    disabled={saving}
                   >
                     <option value="Espèces">Espèces</option>
                     <option value="Mobile Money">Mobile Money</option>
@@ -577,6 +1158,30 @@ function Comptabilite() {
                     <option value="Chèque">Chèque</option>
                   </select>
                 </div>
+
+                {form.category === "Paiement fournisseur" && (
+                  <div className="comptabilite-field">
+                    <label>Statut du paiement</label>
+                    <select
+                      value={form.status}
+                      onChange={(event) =>
+                        setForm({
+                          ...form,
+                          status: event.target.value as Status,
+                        })
+                      }
+                      disabled={saving}
+                    >
+                      <option value="Confirmé">Confirmé</option>
+                      <option value="En attente">En attente</option>
+                    </select>
+
+                    <span className="comptabilite-field-hint">
+                      Un paiement en attente réserve le montant, mais ne
+                      diminue pas le solde comptable.
+                    </span>
+                  </div>
+                )}
 
                 {form.category === "Transfert" && (
                   <div className="comptabilite-confirm-info">
@@ -597,6 +1202,7 @@ function Comptabilite() {
                     onChange={(event) =>
                       setForm({ ...form, notes: event.target.value })
                     }
+                    disabled={saving}
                   />
                 </div>
               </div>
@@ -606,6 +1212,7 @@ function Comptabilite() {
                   type="button"
                   className="comptabilite-cancel-button"
                   onClick={() => setShowForm(false)}
+                  disabled={saving}
                 >
                   Annuler
                 </button>
@@ -613,8 +1220,14 @@ function Comptabilite() {
                 <button
                   type="submit"
                   className="comptabilite-submit-button"
+                  disabled={
+                    saving ||
+                    (form.category === "Paiement fournisseur" &&
+                      (!selectedPurchase ||
+                        selectedPurchase.availableAmount <= 0))
+                  }
                 >
-                  Enregistrer
+                  {saving ? "Enregistrement..." : "Enregistrer"}
                 </button>
               </div>
             </form>
@@ -622,11 +1235,11 @@ function Comptabilite() {
         </div>
       )}
 
-      {/* Détails d'une opération : consultation pour tous les rôles */}
+      {/* Détails d'une opération */}
       {selectedTransaction && (
         <div
           className="comptabilite-overlay"
-          onClick={() => setSelectedTransaction(null)}
+          onClick={() => !saving && setSelectedTransaction(null)}
         >
           <div
             className="comptabilite-modal comptabilite-detail-modal"
@@ -638,7 +1251,10 @@ function Comptabilite() {
                 <p>{selectedTransaction.reference}</p>
               </div>
 
-              <button onClick={() => setSelectedTransaction(null)}>
+              <button
+                onClick={() => setSelectedTransaction(null)}
+                disabled={saving}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -688,6 +1304,25 @@ function Comptabilite() {
                   <strong>{selectedTransaction.paymentMethod}</strong>
                 </div>
 
+                {selectedTransaction.supplierPurchaseId && (
+                  <div>
+                    <span>Approvisionnement</span>
+                    <strong>
+                      {supplierPurchases.find(
+                        (purchase) =>
+                          purchase.id === selectedTransaction.supplierPurchaseId
+                      )?.reference || "Approvisionnement associé"}
+                    </strong>
+                  </div>
+                )}
+
+                {selectedTransaction.orderId && (
+                  <div>
+                    <span>Commande associée</span>
+                    <strong>Commande liée</strong>
+                  </div>
+                )}
+
                 {selectedTransaction.notes && (
                   <div>
                     <span>Notes</span>
@@ -712,22 +1347,23 @@ function Comptabilite() {
               <button
                 className="comptabilite-cancel-button"
                 onClick={() => setSelectedTransaction(null)}
+                disabled={saving}
               >
                 Fermer
               </button>
 
-              {isAdmin &&
-                selectedTransaction.status === "En attente" && (
-                  <button
-                    className="comptabilite-submit-button"
-                    onClick={() =>
-                      confirmTransaction(selectedTransaction.id)
-                    }
-                  >
-                    <CheckCircle2 size={15} />
-                    Confirmer l'opération
-                  </button>
-                )}
+              {isAdmin && selectedTransaction.status === "En attente" && (
+                <button
+                  className="comptabilite-submit-button"
+                  onClick={() =>
+                    confirmTransaction(selectedTransaction.id)
+                  }
+                  disabled={saving}
+                >
+                  <CheckCircle2 size={15} />
+                  {saving ? "Confirmation..." : "Confirmer l'opération"}
+                </button>
+              )}
             </div>
           </div>
         </div>

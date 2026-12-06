@@ -607,3 +607,70 @@
     }
   }
 }
+
+.comptabilite-notification {
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 7px;
+  background: #f5f0e3;
+  color: #80621d;
+  font-size: 11px;
+}
+
+.comptabilite-purchase-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  margin: 4px 0 12px;
+  border: 1px solid #eee9df;
+  border-radius: 8px;
+  background: #faf9f6;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+
+    span {
+      color: #777;
+      font-size: 10px;
+    }
+
+    strong {
+      color: #292929;
+      font-size: 12px;
+    }
+
+    .success {
+      color: #278451;
+    }
+
+    .warning {
+      color: #bd8a26;
+    }
+  }
+
+  .available {
+    grid-column: 1 / -1;
+    padding-top: 10px;
+    border-top: 1px solid #e9e4d9;
+
+    strong {
+      color: #a77a1d;
+      font-size: 15px;
+    }
+  }
+}
+
+.comptabilite-purchase-warning {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b45309;
+  font-size: 10px;
+}
+
+.comptabilite-field-hint {
+  color: #888;
+  font-size: 10px;
+}

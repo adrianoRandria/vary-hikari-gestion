@@ -1346,3 +1346,134 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.commandes-date-filter {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #e8e6e1;
+  border-radius: 6px;
+  outline: none;
+  background: #fff;
+  color: inherit;
+  font-family: inherit;
+  font-size: 11px;
+
+  &:focus {
+    border-color: #c9972c;
+  }
+}
+.commandes-notification {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  margin-bottom: 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 11px;
+  animation: commandesNotificationIn 0.25s ease;
+
+  .commandes-notification-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: inherit;
+    padding: 3px;
+  }
+
+  &.success {
+    color: #287b58;
+    background: #edf8f1;
+    border-color: #d3ebdc;
+  }
+
+  &.error {
+    color: #b74747;
+    background: #fff0f0;
+    border-color: #f2d4d4;
+  }
+
+  &.info {
+    color: #39739b;
+    background: #eef6fc;
+    border-color: #d7e8f5;
+  }
+}
+
+@keyframes commandesNotificationIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.commandes-customer-search {
+  position: relative;
+  width: 100%;
+}
+
+.commandes-customer-suggestions {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e8e5df;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09);
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 13px;
+    border: none;
+    border-bottom: 1px solid #f1efeb;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: #faf8f3;
+    }
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+}
+
+.commandes-customer-suggestion-name {
+  color: #292929;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.commandes-customer-suggestion-phone {
+  color: #888888;
+  font-size: 10px;
+}
+
+.commandes-customer-no-result {
+  padding: 13px;
+  color: #888888;
+  font-size: 11px;
+}

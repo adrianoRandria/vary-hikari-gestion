@@ -482,3 +482,67 @@
     }
   }
 }
+.rapports-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  margin-bottom: 15px;
+  border: 1px solid #f0d4d4;
+  border-radius: 8px;
+  background: #fff7f7;
+  color: #a43b3b;
+  font-size: 11px;
+
+  button {
+    border: none;
+    background: transparent;
+    color: #a43b3b;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+.rapports-empty {
+  padding: 20px 10px;
+  text-align: center;
+  color: #999;
+  font-size: 11px;
+}
+
+
+.parametres-error {
+  padding: 11px 14px;
+  border: 1px solid #f0d4d4;
+  border-radius: 8px;
+  background: #fff7f7;
+  color: #a43b3b;
+  font-size: 11px;
+}
+
+.parametres-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 35px;
+  color: #888;
+  font-size: 11px;
+}
+
+.parametres-loader {
+  animation: parametres-spin 1s linear infinite;
+}
+
+@keyframes parametres-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.parametres-save-btn:disabled,
+.parametres-reset-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
