@@ -5,6 +5,8 @@ import {
   Route,
   Routes,
 } from "react-router-dom";
+
+import { LoaderCircle } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "../lib/supabase";
@@ -93,12 +95,13 @@ function AppRoutes() {
   }, []);
 
   if (authStatus === "loading") {
-    return (
-      <div style={{ padding: "30px", textAlign: "center" }}>
-        Vérification de la session...
-      </div>
-    );
-  }
+  return (
+    <div className="session-loader">
+      <LoaderCircle className="session-loader-icon" />
+      <span>Chargement de la session...</span>
+    </div>
+  );
+}
 
   return (
     <AuthContext.Provider
