@@ -1,25 +1,26 @@
 
 .sidebar {
-  width: 180px;
-  overflow: hidden;
-  // height: 100;
+  width: 215px;
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+
+  overflow-y: auto;
+  overflow-x: hidden;
+
   position: fixed;
   top: 0;
   left: 0;
   z-index: 100;
+
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+
   padding: 25px 14px 18px;
   background: var(--back-jaune);
-// background: linear-gradient(
-//       145deg,
-//       #F3E7A6 0%,
-//       #C9A43B 38%,
-//       #8B6918 75%,
-//       #59430D 100%
-//     );
   color: #fff;
+
   transition: transform 0.3s ease;
 
   &-brand {

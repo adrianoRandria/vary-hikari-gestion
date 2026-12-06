@@ -1,0 +1,484 @@
+
+.rapports-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--text);
+  font-size: 11px;
+
+  .rapports-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 5px;
+    }
+
+    p {
+      color: var(--text-muted);
+      margin: 0;
+    }
+  }
+
+  button,
+  select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  .rapports-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .rapports-period-select {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-muted);
+
+    select {
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+  }
+
+  .rapports-export-button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 7px;
+    background: var(--back-jaune);
+    color: var(--gold);
+    transition: all 0.3s;
+
+    &:hover {
+      background-color: rgb(255, 247, 231);
+      transform: translateY(-3px);
+    }
+  }
+
+  .rapports-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .rapports-stat-card {
+    padding: 13px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+
+    .rapports-stat-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+
+      > span {
+        color: var(--text-muted);
+      }
+    }
+
+   .rapports-stat-icon {
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        border-radius: 0;
+        background: transparent !important;
+
+        &.gold {
+            color: var(--gold-dark);
+        }
+
+        &.blue {
+            color: #4385c5;
+        }
+
+        &.green {
+            color: #27966b;
+        }
+
+        &.purple {
+            color: #8971b5;
+        }
+        }
+
+    h3 {
+      margin: 13px 0 8px;
+      font-size: 17px;
+      font-weight: 600;
+    }
+  }
+
+  .rapports-stat-evolution {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+
+    strong {
+      font-weight: 600;
+    }
+
+    span {
+      color: var(--text-muted);
+    }
+
+    &.positive {
+      color: #27966b;
+    }
+
+    &.negative {
+      color: #d45c5c;
+    }
+  }
+
+  .rapports-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+
+  .rapports-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--text-muted);
+
+    h3 {
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0 0 5px;
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-muted);
+    }
+  }
+
+  .rapports-sales-card {
+    .rapports-card-header {
+      align-items: flex-start;
+    }
+  }
+
+  .rapports-chart-total {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+
+    span {
+      color: var(--text-muted);
+    }
+
+    strong {
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+    }
+  }
+
+  .rapports-chart {
+    display: grid;
+    grid-template-columns: 85px 1fr;
+    height: 245px;
+    margin-top: 25px;
+  }
+
+  .rapports-chart-y-axis {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0 10px 22px 0;
+    color: var(--text-muted);
+    font-size: 9px;
+    text-align: right;
+    overflow: hidden;
+
+    span {
+      white-space: nowrap;
+    }
+  }
+
+  .rapports-chart-content {
+    position: relative;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .rapports-chart-grid {
+    position: absolute;
+    inset: 0 0 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+
+    div {
+      border-top: 1px dashed var(--border);
+    }
+  }
+
+  .rapports-chart-bars {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 12px;
+    height: 100%;
+
+  }
+
+  .rapports-chart-column {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+
+    > span {
+      height: 14px;
+      color: var(--text-muted);
+      font-size: 9px;
+    }
+  }
+
+  .rapports-chart-bar-wrapper {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: calc(100% - 22px);
+  }
+
+ .rapports-chart-bar {
+  width: min(38px, 70%);
+  min-height: 3px;
+  border-radius: 5px 5px 0 0;
+  background: #4385c5;
+  transition: height 0.3s ease;
+
+  &:hover {
+    background: #326fae;
+  }
+}
+
+  .rapports-bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .rapports-products-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+
+  .rapports-product-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .rapports-product-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .rapports-product-rank {
+    width: 27px;
+    height: 27px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: var(--gold-dark);
+    background: var(--back-jaune);
+    border-radius: 7px;
+    font-weight: 600;
+  }
+
+  .rapports-product-details {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+
+    strong {
+      font-weight: 600;
+    }
+
+    span {
+      color: var(--text-muted);
+    }
+  }
+
+  .rapports-product-result {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+
+    strong {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+  }
+    .rapports-progress {
+    width: 100px;
+    height: 5px;
+    overflow: hidden;
+    background: #f0eee9;
+    border-radius: 10px;
+
+    div {
+        height: 100%;
+        background: #4385c5;
+        border-radius: inherit;
+    }
+    }
+  .rapports-stock-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+
+  .rapports-stock-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+
+      strong {
+        font-weight: 600;
+      }
+
+      span {
+        color: var(--text-muted);
+      }
+    }
+  }
+
+  .rapports-stock-status {
+    padding: 4px 8px;
+    border-radius: 20px;
+    font-size: 10px;
+
+    &.normal {
+      color: #27966b;
+      background: #eaf7f0;
+    }
+
+    &.low {
+      color: #b98222;
+      background: #fff7e8;
+    }
+  }
+
+  .rapports-stock-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 10px;
+    color: var(--text-muted);
+    background: #fafafa;
+    border-radius: 7px;
+    line-height: 1.5;
+
+    svg {
+      flex-shrink: 0;
+      color: var(--gold-dark);
+    }
+  }
+
+  @media (max-width: 1050px) {
+    .rapports-stats {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 750px) {
+    .rapports-header {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .rapports-bottom-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .rapports-header-actions {
+      width: 100%;
+      justify-content: space-between;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .rapports-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .rapports-chart {
+      grid-template-columns: 65px 1fr;
+    }
+
+    .rapports-chart-bars {
+      gap: 5px;
+    }
+
+    .rapports-progress {
+      width: 70px;
+    }
+
+    .rapports-product-item {
+      align-items: flex-start;
+    }
+  }
+}

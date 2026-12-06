@@ -10,8 +10,8 @@ import {
   Wallet,
   ChartNoAxesCombined,
   Settings,
-  LogOut,
-  X,
+ 
+  
 } from "lucide-react";
 
 import logo from "../../assets/logohikariblanc.png";
@@ -23,7 +23,7 @@ type SidebarProps = {
 };
 
 function Sidebar({ open, onClose }: SidebarProps) {
-  const navigate = useNavigate();
+  // const navigate = useNavigate();
 
   const menus = [
     {
@@ -68,10 +68,10 @@ function Sidebar({ open, onClose }: SidebarProps) {
     },
   ];
 
-  const handleLogout = () => {
-    navigate("/login");
-    onClose();
-  };
+  // const handleLogout = () => {
+  //   navigate("/login");
+  //   onClose();
+  // };
 
   return (
     <>
@@ -111,7 +111,7 @@ function Sidebar({ open, onClose }: SidebarProps) {
                   }
                   onClick={onClose}
                 >
-                  <Icon size={17} strokeWidth={1.8} />
+                  <Icon size={15} strokeWidth={1.8} />
                   <span>{menu.name}</span>
                 </NavLink>
               );
@@ -131,14 +131,14 @@ function Sidebar({ open, onClose }: SidebarProps) {
             <span>Paramètres</span>
           </NavLink>
 
-          <button
+          {/* <button
             className="sidebar-logout"
             type="button"
             onClick={handleLogout}
           >
             <LogOut size={17} strokeWidth={1.8} />
             <span>Déconnexion</span>
-          </button>
+          </button> */}
 
           <div className="sidebar-footer">
             Vary Hikari Gestion

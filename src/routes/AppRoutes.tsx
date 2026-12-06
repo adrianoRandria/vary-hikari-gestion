@@ -1,53 +1,151 @@
 
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import {
+  Navigate,
+  Route,
+  Routes,
+} from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
+
+import { supabase } from "../lib/supabase";
+import {
+  AuthContext,
+  type UserRole,
+} from "../contexts/AuthContext";
 
 import Login from "../pages/Login/Login";
 import Dashboard from "../pages/Dashboard/Dashboard";
 import MainLayout from "../layouts/MainLayout";
 import Commandes from "../pages/Commandes/Commandes";
+import Produits from "../pages/Produits/Produits";
+import Stocks from "../pages/Stocks/Stocks";
+import Fournisseurs from "../pages/Fournisseurs/Fournisseurs";
+import Clients from "../pages/Clients/Clients";
+import Comptabilite from "../pages/Comptabilite/Comptabilite";
+import Rapports from "../pages/Rapports/Rapports";
+import Parametres from "../pages/Parametres/Parametres";
 
-function ComingSoon() {
-  const location = useLocation();
+type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
-  const titles: Record<string, string> = {
-    "/commandes": "Commandes",
-    "/produits": "Produits",
-    "/stocks": "Stocks",
-    "/fournisseurs": "Fournisseurs",
-    "/clients": "Clients",
-    "/comptabilite": "Comptabilité",
-    "/rapports": "Rapports",
-    "/parametres": "Paramètres",
-  };
+const allowedRoles: UserRole[] = [
+  "admin",
+  "accountant",
+  "associate",
+  "employee",
+];
 
-  return (
-    <div style={{ padding: "10px 0" }}>
-      <h2>{titles[location.pathname]}</h2>
-      <p>Cette section sera développée prochainement.</p>
-    </div>
-  );
+function isUserRole(role: string): role is UserRole {
+  return allowedRoles.includes(role as UserRole);
 }
 
 function AppRoutes() {
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
+  const [role, setRole] = useState<UserRole | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const checkSession = async (session: Session | null) => {
+      if (!session) {
+        if (active) {
+          setRole(null);
+          setAuthStatus("unauthenticated");
+        }
+        return;
+      }
+
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", session.user.id)
+        .single();
+
+      if (!active) return;
+
+      if (error || !profile || !isUserRole(profile.role)) {
+        setRole(null);
+        setAuthStatus("unauthenticated");
+        await supabase.auth.signOut();
+        return;
+      }
+
+      setRole(profile.role);
+      setAuthStatus("authenticated");
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      void checkSession(data.session);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      // On diffère la vérification pour éviter un conflit avec Supabase Auth.
+      setTimeout(() => {
+        void checkSession(session);
+      }, 0);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  if (authStatus === "loading") {
+    return (
+      <div style={{ padding: "30px", textAlign: "center" }}>
+        Vérification de la session...
+      </div>
+    );
+  }
+
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
+    <AuthContext.Provider
+      value={{
+        role,
+        isAdmin: role === "admin",
+      }}
+    >
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            authStatus === "authenticated"
+              ? <Navigate to="/dashboard" replace />
+              : <Login />
+          }
+        />
 
-      <Route element={<MainLayout />}>
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/commandes" element={<Commandes />} />
-        <Route path="/produits" element={<ComingSoon />} />
-        <Route path="/stocks" element={<ComingSoon />} />
-        <Route path="/fournisseurs" element={<ComingSoon />} />
-        <Route path="/clients" element={<ComingSoon />} />
-        <Route path="/comptabilite" element={<ComingSoon />} />
-        <Route path="/rapports" element={<ComingSoon />} />
-        <Route path="/parametres" element={<ComingSoon />} />
-      </Route>
+        <Route
+          element={
+            authStatus === "authenticated"
+              ? <MainLayout />
+              : <Navigate to="/login" replace />
+          }
+        >
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/commandes" element={<Commandes />} />
+          <Route path="/produits" element={<Produits />} />
+          <Route path="/stocks" element={<Stocks />} />
+          <Route path="/fournisseurs" element={<Fournisseurs />} />
+          <Route path="/clients" element={<Clients />} />
+          <Route path="/comptabilite" element={<Comptabilite />} />
+          <Route path="/rapports" element={<Rapports />} />
+          <Route path="/parametres" element={<Parametres />} />
+        </Route>
 
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+        <Route
+          path="/"
+          element={<Navigate to="/dashboard" replace />}
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/dashboard" replace />}
+        />
+      </Routes>
+    </AuthContext.Provider>
   );
 }
 

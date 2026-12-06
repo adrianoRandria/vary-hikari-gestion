@@ -1,40 +1,85 @@
 
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  Asterisk,
   UserRound,
   LockKeyhole,
   Eye,
   EyeOff,
-  ArrowRight,
 } from "lucide-react";
-import logo from "../../assets/logohikariblanc.png"
+import { supabase } from "../../lib/supabase";
+import type { UserRole } from "../../contexts/AuthContext";
+import logo from "../../assets/logohikariblanc.png";
 
 import "./Login.scss";
 
 function Login() {
+  const navigate = useNavigate();
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    setError("L'authentification sera configurée à l'étape suivante.");
+    setError("");
+    setLoading(true);
+
+    try {
+      const { data, error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: username.trim(),
+          password,
+        });
+
+      if (loginError || !data.user) {
+        setError("Adresse e-mail ou mot de passe incorrect.");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", data.user.id)
+        .single();
+
+      const allowedRoles: UserRole[] = [
+        "admin",
+        "accountant",
+        "associate",
+        "employee",
+      ];
+
+      if (
+        profileError ||
+        !profile ||
+        !allowedRoles.includes(profile.role as UserRole)
+      ) {
+        await supabase.auth.signOut();
+        setError("Accès refusé. Aucun profil autorisé n'est associé à ce compte.");
+        return;
+      }
+
+      navigate("/dashboard", { replace: true });
+    } catch {
+      setError("Une erreur est survenue. Réessayez.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <main className="login">
       <div className="login-card">
-
         <section className="login-cover">
           <div className="login-brand">
-            <img src={logo} alt="image indisponible" />
+            <img src={logo} alt="Logo Vary Hikari" />
           </div>
 
           <div className="login-cover-content">
-
             <h1>
               Gestion des activité
               <br />
@@ -42,7 +87,7 @@ function Login() {
             </h1>
 
             <p>
-              Les opération sur les commandes et les stock sur un seul plateforme, 
+              Les opération sur les commandes et les stock sur un seul plateforme,
             </p>
           </div>
 
@@ -53,20 +98,15 @@ function Login() {
 
         <section className="login-content">
           <div className="login-form-container">
-
-
             <div className="login-heading">
               <h2>Bienvenue</h2>
-              <p>
-                Espace administration
-              </p>
+              <p>Espace administration</p>
             </div>
 
             <form className="login-form" onSubmit={handleSubmit}>
-
               <div className="form-group">
                 <label htmlFor="username">
-                  Nom d'utilisateur
+                  Adresse e-mail
                 </label>
 
                 <div className="input-container">
@@ -74,8 +114,8 @@ function Login() {
 
                   <input
                     id="username"
-                    type="text"
-                    placeholder="Votre nom d'utilisateur"
+                    type="email"
+                    placeholder="Votre adresse e-mail"
                     value={username}
                     onChange={(event) => setUsername(event.target.value)}
                     autoComplete="username"
@@ -127,25 +167,27 @@ function Login() {
                 </p>
               )}
 
-              <button className="login-button" type="submit">
-                <span>Se connecter</span>
-                {/* <ArrowRight size={16} /> */}
+              <button
+                className="login-button"
+                type="submit"
+                disabled={loading}
+              >
+                <span>
+                  {loading ? "Connexion..." : "Se connecter"}
+                </span>
               </button>
-
             </form>
 
             <p className="login-security">
               <LockKeyhole size={13} />
               Accès réservé au personnel autorisé
             </p>
-
           </div>
 
           <span className="login-copyright">
             © 2026 Vary Hikari. Tous droits réservés.
           </span>
         </section>
-
       </div>
     </main>
   );

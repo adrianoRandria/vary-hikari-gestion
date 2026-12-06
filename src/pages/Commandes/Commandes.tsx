@@ -12,10 +12,9 @@ import {
   Info,
   Plus,
   Trash2,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 
+import { useAuth } from "../../contexts/AuthContext";
 import "./Commandes.scss";
 
 type OrderStatus = "En attente" | "Terminée" | "Annulée";
@@ -136,6 +135,8 @@ function getProductCount(products: OrderProduct[]) {
 }
 
 function Commandes() {
+  const { isAdmin } = useAuth();
+
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("Toutes");
@@ -155,7 +156,31 @@ function Commandes() {
     { name: "", quantity: 1 },
   ]);
 
+  // Validation des étapes
+  const isClientStepValid = client.trim().length > 0;
+
+  const isProductsStepValid =
+    newProducts.length > 0 &&
+    newProducts.every(
+      (product) =>
+        product.name.trim() !== "" &&
+        productCatalog.some((item) => item.name === product.name) &&
+        Number.isFinite(product.quantity) &&
+        product.quantity > 0
+    );
+
+  const isPaymentStepValid =
+    (delivery.trim() === "" ||
+      (Number.isFinite(Number(delivery)) && Number(delivery) >= 0)) &&
+    Boolean(paymentReceiver);
+
+  const isOrderValid =
+    isClientStepValid &&
+    isProductsStepValid &&
+    isPaymentStepValid;
+
   const handleNextStep = () => {
+    if (!isAdmin) return;
     if (currentStep === 1 && !isClientStepValid) return;
     if (currentStep === 2 && !isProductsStepValid) return;
     if (currentStep === 3 && !isPaymentStepValid) return;
@@ -164,6 +189,7 @@ function Commandes() {
   };
 
   const handlePreviousStep = () => {
+    if (!isAdmin) return;
     setCurrentStep((step) => Math.max(step - 1, 1));
   };
 
@@ -178,6 +204,8 @@ function Commandes() {
   };
 
   const openNewOrder = () => {
+    if (!isAdmin) return;
+
     resetNewOrder();
     setShowNewOrder(true);
   };
@@ -188,7 +216,7 @@ function Commandes() {
   };
 
   const handleStatusChange = (status: OrderStatus) => {
-    if (!selectedOrder) return;
+    if (!isAdmin || !selectedOrder) return;
 
     const updatedOrder = { ...selectedOrder, status };
 
@@ -208,6 +236,8 @@ function Commandes() {
     field: keyof NewOrderProduct,
     value: string | number
   ) => {
+    if (!isAdmin) return;
+
     setNewProducts((current) =>
       current.map((product, i) =>
         i === index ? { ...product, [field]: value } : product
@@ -216,6 +246,8 @@ function Commandes() {
   };
 
   const addProduct = () => {
+    if (!isAdmin) return;
+
     setNewProducts((current) => [
       ...current,
       { name: "", quantity: 1 },
@@ -223,6 +255,8 @@ function Commandes() {
   };
 
   const removeProduct = (index: number) => {
+    if (!isAdmin) return;
+
     setNewProducts((current) =>
       current.length === 1
         ? current
@@ -249,11 +283,12 @@ function Commandes() {
 
   const newOrderProducts = getNewOrderProducts();
   const newProductsTotal = getProductsTotal(newOrderProducts);
-  const deliveryAmount = delivery.trim() === "" ? 0 : Math.max(0, Number(delivery) || 0);
+  const deliveryAmount =
+    delivery.trim() === "" ? 0 : Math.max(0, Number(delivery) || 0);
   const customerTotal = newProductsTotal + deliveryAmount;
 
   const handleCreateOrder = () => {
-    if (!isOrderValid) return;
+    if (!isAdmin || !isOrderValid) return;
 
     const products = getNewOrderProducts();
 
@@ -261,7 +296,8 @@ function Commandes() {
 
     if (
       products.some(
-        (product) => product.quantity <= 0 || !Number.isFinite(product.quantity)
+        (product) =>
+          product.quantity <= 0 || !Number.isFinite(product.quantity)
       )
     ) {
       return;
@@ -319,29 +355,6 @@ function Commandes() {
     (order) => order.status === "Annulée"
   ).length;
 
-  // Validation des étapes
-  const isClientStepValid = client.trim().length > 0;
-
-  const isProductsStepValid =
-    newProducts.length > 0 &&
-    newProducts.every(
-      (product) =>
-        product.name.trim() !== "" &&
-        productCatalog.some((item) => item.name === product.name) &&
-        Number.isFinite(product.quantity) &&
-        product.quantity > 0
-    );
-
-  const isPaymentStepValid =
-    (delivery.trim() === "" ||
-      (Number.isFinite(Number(delivery)) && Number(delivery) >= 0)) &&
-    Boolean(paymentReceiver);
-
-  const isOrderValid =
-    isClientStepValid &&
-    isProductsStepValid &&
-    isPaymentStepValid;
-
   return (
     <div className="commandes">
       <div className="commandes-header">
@@ -350,13 +363,15 @@ function Commandes() {
           <p>Consultez et gérez les commandes de vos clients.</p>
         </div>
 
-        <button
-          className="commandes-add"
-          onClick={openNewOrder}
-        >
-          <ShoppingBag size={14} />
-          Nouvelle commande
-        </button>
+        {isAdmin && (
+          <button
+            className="commandes-add"
+            onClick={openNewOrder}
+          >
+            <ShoppingBag size={14} />
+            Nouvelle commande
+          </button>
+        )}
       </div>
 
       <div className="commandes-cards">
@@ -526,17 +541,27 @@ function Commandes() {
                 <div>
                   <span>Statut de la commande</span>
 
-                  <select
-                    className="commandes-status-select"
-                    value={selectedOrder.status}
-                    onChange={(e) =>
-                      handleStatusChange(e.target.value as OrderStatus)
-                    }
-                  >
-                    <option value="En attente">En attente</option>
-                    <option value="Terminée">Terminée</option>
-                    <option value="Annulée">Annulée</option>
-                  </select>
+                  {isAdmin ? (
+                    <select
+                      className="commandes-status-select"
+                      value={selectedOrder.status}
+                      onChange={(e) =>
+                        handleStatusChange(e.target.value as OrderStatus)
+                      }
+                    >
+                      <option value="En attente">En attente</option>
+                      <option value="Terminée">Terminée</option>
+                      <option value="Annulée">Annulée</option>
+                    </select>
+                  ) : (
+                    <span
+                      className={`commandes-status ${selectedOrder.status
+                        .toLowerCase()
+                        .replace(" ", "-")}`}
+                    >
+                      {selectedOrder.status}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -625,462 +650,447 @@ function Commandes() {
       )}
 
       {/* Nouvelle commande */}
-     {showNewOrder && (
-         <div
-            className="commandes-overlay"
-            onClick={(event) => {
+      {showNewOrder && isAdmin && (
+        <div
+          className="commandes-overlay"
+          onClick={(event) => {
             if (event.target === event.currentTarget) {
-                closeNewOrder();
+              closeNewOrder();
             }
-            }}
+          }}
         >
-    <div
-      className="commandes-modal commandes-modal-new"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {/* En-tête */}
-      <div className="commandes-modal-header">
-        <div>
-          <h3>Nouvelle commande</h3>
-          <span>Création d'une commande client</span>
-        </div>
-
-        <button type="button" onClick={closeNewOrder}>
-          <X size={17} />
-        </button>
-      </div>
-
-      {/* Progression */}
-      <div className="commandes-stepper">
-        <div className="commandes-stepper-line">
           <div
-            className="commandes-stepper-progress"
-            style={{ width: `${((currentStep - 1) / 3) * 100}%` }}
-          />
-        </div>
-
-        {[
-          { number: 1, label: "Client" },
-          { number: 2, label: "Produits" },
-          { number: 3, label: "Paiement" },
-          { number: 4, label: "Résumé" },
-        ].map((step) => (
-          <div
-            className={`commandes-step ${
-              currentStep === step.number ? "active" : ""
-            } ${currentStep > step.number ? "completed" : ""}`}
-            key={step.number}
+            className="commandes-modal commandes-modal-new"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div className="commandes-step-number">
-              {currentStep > step.number ? (
-                <CheckCircle size={14} />
-              ) : (
-                step.number
-              )}
-            </div>
-
-            <span>{step.label}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Contenu des étapes */}
-      {/* <form
-        className="commandes-new-form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-
-          if (currentStep === 4 && isOrderValid) {
-            handleCreateOrder();
-          }
-        }}
-      > */}
-      <div className="commandes-new-form">
-        <div className="commandes-new-body">
-          {/* ÉTAPE 1 : CLIENT */}
-          {currentStep === 1 && (
-            <div className="commandes-step-content">
-              <div className="commandes-step-heading">
-                <span>01</span>
-                <div>
-                  <h4>Informations du client</h4>
-                  <p>Renseignez les coordonnées du client.</p>
-                </div>
+            {/* En-tête */}
+            <div className="commandes-modal-header">
+              <div>
+                <h3>Nouvelle commande</h3>
+                <span>Création d'une commande client</span>
               </div>
 
-              <div className="commandes-form-grid">
-                <div className="commandes-form-field full">
-                  <label>Nom du client *</label>
-                  <input
-                    type="text"
-                    placeholder="Ex : Jean Rakoto"
-                    value={client}
-                    onChange={(e) => setClient(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-
-                <div className="commandes-form-field">
-                  <label>Téléphone</label>
-                  <input
-                    type="tel"
-                    placeholder="Ex : 034 00 000 00"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                </div>
-
-                <div className="commandes-form-field">
-                  <label>Adresse de livraison</label>
-                  <input
-                    type="text"
-                    placeholder="Ex : Antananarivo"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <p className="commandes-form-hint">
-                <Info size={13} />
-                Le nom du client est obligatoire pour continuer.
-              </p>
-            </div>
-          )}
-
-          {/* ÉTAPE 2 : PRODUITS */}
-          {currentStep === 2 && (
-            <div className="commandes-step-content">
-              <div className="commandes-step-heading">
-                <span>02</span>
-                <div>
-                  <h4>Produits commandés</h4>
-                  <p>Choisissez les produits et indiquez les quantités.</p>
-                </div>
-              </div>
-
-              <div className="commandes-new-products">
-                {newProducts.map((product, index) => {
-                  const catalogProduct = productCatalog.find(
-                    (item) => item.name === product.name
-                  );
-
-                  return (
-                    <div
-                      className="commandes-new-product"
-                      key={index}
-                    >
-                      <div className="commandes-new-product-top">
-                        {/* <span>Produit {index + 1}</span> */}
-
-                        {newProducts.length > 1 && (
-                          <button
-                            type="button"
-                            className="commandes-new-product-remove"
-                            onClick={() => removeProduct(index)}
-                          >
-                            <Trash2 size={13} />
-                            {/* Supprimer */}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="commandes-new-product-fields">
-                        <div className="commandes-form-field">
-                          <label>Produit</label>
-                          <select
-                            value={product.name}
-                            onChange={(e) =>
-                              updateNewProduct(
-                                index,
-                                "name",
-                                e.target.value
-                              )
-                            }
-                          >
-                            <option value="">Choisir un produit</option>
-
-                            {productCatalog.map((item) => (
-                              <option
-                                value={item.name}
-                                key={item.name}
-                              >
-                                {item.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="commandes-form-field">
-                          <label>Quantité (kg)</label>
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            placeholder="0"
-                            value={product.quantity || ""}
-                            onChange={(e) =>
-                              updateNewProduct(
-                                index,
-                                "quantity",
-                                e.target.value === "" ? 0 : Number(e.target.value)
-                              )
-                            }
-                          />
-                        </div>
-                      </div>
-
-                      {catalogProduct && (
-                        <div className="commandes-new-product-price">
-                          <span>
-                            {formatPrice(catalogProduct.price)} /{" "}
-                            {catalogProduct.unit}
-                          </span>
-
-                          <strong>
-                            {formatPrice(
-                              catalogProduct.price * product.quantity
-                            )}
-                          </strong>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                className="commandes-add-product"
-                onClick={addProduct}
-              >
-                <Plus size={14} />
-                Ajouter un produit
+              <button type="button" onClick={closeNewOrder}>
+                <X size={17} />
               </button>
-
-              <div className="commandes-step-total">
-                <span>Total des produits</span>
-                <strong>{formatPrice(newProductsTotal)}</strong>
-              </div>
             </div>
-          )}
 
-          {/* ÉTAPE 3 : PAIEMENT */}
-          {currentStep === 3 && (
-            <div className="commandes-step-content">
-              <div className="commandes-step-heading">
-                <span>03</span>
-                <div>
-                  <h4>Paiement et livraison</h4>
-                  <p>Définissez les frais et le destinataire du paiement.</p>
+            {/* Progression */}
+            <div className="commandes-stepper">
+              <div className="commandes-stepper-line">
+                <div
+                  className="commandes-stepper-progress"
+                  style={{ width: `${((currentStep - 1) / 3) * 100}%` }}
+                />
+              </div>
+
+              {[
+                { number: 1, label: "Client" },
+                { number: 2, label: "Produits" },
+                { number: 3, label: "Paiement" },
+                { number: 4, label: "Résumé" },
+              ].map((step) => (
+                <div
+                  className={`commandes-step ${
+                    currentStep === step.number ? "active" : ""
+                  } ${currentStep > step.number ? "completed" : ""}`}
+                  key={step.number}
+                >
+                  <div className="commandes-step-number">
+                    {currentStep > step.number ? (
+                      <CheckCircle size={14} />
+                    ) : (
+                      step.number
+                    )}
+                  </div>
+
+                  <span>{step.label}</span>
                 </div>
-              </div>
-
-              <div className="commandes-form-grid">
-                <div className="commandes-form-field full">
-                  <label>Frais de livraison (Ar)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={delivery}
-                    onChange={(e) => setDelivery(e.target.value)}
-                  />
-                  <small>
-                    Ces frais sont payés directement au livreur.
-                  </small>
-                </div>
-
-                <div className="commandes-form-field full">
-                  <label>Réception du paiement des produits</label>
-                  <select
-                    value={paymentReceiver}
-                    onChange={(e) =>
-                      setPaymentReceiver(
-                        e.target.value as PaymentReceiver
-                      )
-                    }
-                  >
-                    <option value="Vary Hikari">Vary Hikari</option>
-                    <option value="Comptable">Comptable</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="commandes-payment-note">
-                <Info size={14} />
-                <p>
-                  Le client règle la totalité des produits à la commande.
-                  Les frais de livraison restent séparés et ne sont pas
-                  comptabilisés comme une recette de Vary Hikari.
-                </p>
-              </div>
-
-              <div className="commandes-step-total">
-                <span>Total des produits</span>
-                <strong>{formatPrice(newProductsTotal)}</strong>
-              </div>
-
-              <div className="commandes-step-total">
-                <span>Frais de livraison</span>
-                <strong>{formatPrice(deliveryAmount)}</strong>
-              </div>
-
-              <div className="commandes-step-total grand">
-                <span>Total à payer par le client</span>
-                <strong>{formatPrice(customerTotal)}</strong>
-              </div>
+              ))}
             </div>
-          )}
 
-          {/* ÉTAPE 4 : RÉCAPITULATIF */}
-          {currentStep === 4 && (
-            <div className="commandes-step-content">
-              <div className="commandes-step-heading">
-                <span>04</span>
-                <div>
-                  <h4>Récapitulatif de la commande</h4>
-                  <p>Vérifiez les informations avant de confirmer.</p>
-                </div>
-              </div>
-
-              <div className="commandes-review-section">
-                <div className="commandes-review-title">
-                  <strong>Informations du client</strong>
-                  <button type="button" onClick={() => setCurrentStep(1)}>
-                    Modifier
-                  </button>
-                </div>
-
-                <div className="commandes-review-info">
-                  <div>
-                    <span>Client</span>
-                    <strong>{client}</strong>
-                  </div>
-
-                  <div>
-                    <span>Téléphone</span>
-                    <strong>{phone || "Non renseigné"}</strong>
-                  </div>
-
-                  <div>
-                    <span>Adresse</span>
-                    <strong>{address || "Non renseignée"}</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div className="commandes-review-section">
-                <div className="commandes-review-title">
-                  <strong>Produits</strong>
-                  <button type="button" onClick={() => setCurrentStep(2)}>
-                    Modifier
-                  </button>
-                </div>
-
-                <div className="commandes-review-products">
-                  {newOrderProducts.map((product, index) => (
-                    <div key={`${product.name}-${index}`}>
+            <div className="commandes-new-form">
+              <div className="commandes-new-body">
+                {/* ÉTAPE 1 : CLIENT */}
+                {currentStep === 1 && (
+                  <div className="commandes-step-content">
+                    <div className="commandes-step-heading">
+                      <span>01</span>
                       <div>
-                        <strong>{product.name}</strong>
-                        <span>
-                          {product.quantity} {product.unit} ×{" "}
-                          {formatPrice(product.price)}
-                        </span>
+                        <h4>Informations du client</h4>
+                        <p>Renseignez les coordonnées du client.</p>
+                      </div>
+                    </div>
+
+                    <div className="commandes-form-grid">
+                      <div className="commandes-form-field full">
+                        <label>Nom du client *</label>
+                        <input
+                          type="text"
+                          placeholder="Ex : Jean Rakoto"
+                          value={client}
+                          onChange={(e) => setClient(e.target.value)}
+                          autoFocus
+                        />
                       </div>
 
-                      <strong>
-                        {formatPrice(product.quantity * product.price)}
-                      </strong>
+                      <div className="commandes-form-field">
+                        <label>Téléphone</label>
+                        <input
+                          type="tel"
+                          placeholder="Ex : 034 00 000 00"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="commandes-form-field">
+                        <label>Adresse de livraison</label>
+                        <input
+                          type="text"
+                          placeholder="Ex : Antananarivo"
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                        />
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
 
-              <div className="commandes-review-section">
-                <div className="commandes-review-title">
-                  <strong>Paiement</strong>
-                  <button type="button" onClick={() => setCurrentStep(3)}>
-                    Modifier
-                  </button>
-                </div>
-
-                <div className="commandes-review-info">
-                  <div>
-                    <span>Réception du paiement</span>
-                    <strong>{paymentReceiver}</strong>
+                    <p className="commandes-form-hint">
+                      <Info size={13} />
+                      Le nom du client est obligatoire pour continuer.
+                    </p>
                   </div>
+                )}
 
-                  <div>
-                    <span>Frais de livraison</span>
-                    <strong>{formatPrice(deliveryAmount)}</strong>
+                {/* ÉTAPE 2 : PRODUITS */}
+                {currentStep === 2 && (
+                  <div className="commandes-step-content">
+                    <div className="commandes-step-heading">
+                      <span>02</span>
+                      <div>
+                        <h4>Produits commandés</h4>
+                        <p>Choisissez les produits et indiquez les quantités.</p>
+                      </div>
+                    </div>
+
+                    <div className="commandes-new-products">
+                      {newProducts.map((product, index) => {
+                        const catalogProduct = productCatalog.find(
+                          (item) => item.name === product.name
+                        );
+
+                        return (
+                          <div
+                            className="commandes-new-product"
+                            key={index}
+                          >
+                            <div className="commandes-new-product-top">
+                              {newProducts.length > 1 && (
+                                <button
+                                  type="button"
+                                  className="commandes-new-product-remove"
+                                  onClick={() => removeProduct(index)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="commandes-new-product-fields">
+                              <div className="commandes-form-field">
+                                <label>Produit</label>
+                                <select
+                                  value={product.name}
+                                  onChange={(e) =>
+                                    updateNewProduct(
+                                      index,
+                                      "name",
+                                      e.target.value
+                                    )
+                                  }
+                                >
+                                  <option value="">Choisir un produit</option>
+
+                                  {productCatalog.map((item) => (
+                                    <option
+                                      value={item.name}
+                                      key={item.name}
+                                    >
+                                      {item.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="commandes-form-field">
+                                <label>Quantité (kg)</label>
+                                <input
+                                  type="number"
+                                  min="0.01"
+                                  step="0.01"
+                                  placeholder="0"
+                                  value={product.quantity || ""}
+                                  onChange={(e) =>
+                                    updateNewProduct(
+                                      index,
+                                      "quantity",
+                                      e.target.value === ""
+                                        ? 0
+                                        : Number(e.target.value)
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+
+                            {catalogProduct && (
+                              <div className="commandes-new-product-price">
+                                <span>
+                                  {formatPrice(catalogProduct.price)} /{" "}
+                                  {catalogProduct.unit}
+                                </span>
+
+                                <strong>
+                                  {formatPrice(
+                                    catalogProduct.price * product.quantity
+                                  )}
+                                </strong>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="commandes-add-product"
+                      onClick={addProduct}
+                    >
+                      <Plus size={14} />
+                      Ajouter un produit
+                    </button>
+
+                    <div className="commandes-step-total">
+                      <span>Total des produits</span>
+                      <strong>{formatPrice(newProductsTotal)}</strong>
+                    </div>
                   </div>
+                )}
+
+                {/* ÉTAPE 3 : PAIEMENT */}
+                {currentStep === 3 && (
+                  <div className="commandes-step-content">
+                    <div className="commandes-step-heading">
+                      <span>03</span>
+                      <div>
+                        <h4>Paiement et livraison</h4>
+                        <p>Définissez les frais et le destinataire du paiement.</p>
+                      </div>
+                    </div>
+
+                    <div className="commandes-form-grid">
+                      <div className="commandes-form-field full">
+                        <label>Frais de livraison (Ar)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          value={delivery}
+                          onChange={(e) => setDelivery(e.target.value)}
+                        />
+                        <small>
+                          Ces frais sont payés directement au livreur.
+                        </small>
+                      </div>
+
+                      <div className="commandes-form-field full">
+                        <label>Réception du paiement des produits</label>
+                        <select
+                          value={paymentReceiver}
+                          onChange={(e) =>
+                            setPaymentReceiver(
+                              e.target.value as PaymentReceiver
+                            )
+                          }
+                        >
+                          <option value="Vary Hikari">Vary Hikari</option>
+                          <option value="Comptable">Comptable</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="commandes-payment-note">
+                      <Info size={14} />
+                      <p>
+                        Le client règle la totalité des produits à la commande.
+                        Les frais de livraison restent séparés et ne sont pas
+                        comptabilisés comme une recette de Vary Hikari.
+                      </p>
+                    </div>
+
+                    <div className="commandes-step-total">
+                      <span>Total des produits</span>
+                      <strong>{formatPrice(newProductsTotal)}</strong>
+                    </div>
+
+                    <div className="commandes-step-total">
+                      <span>Frais de livraison</span>
+                      <strong>{formatPrice(deliveryAmount)}</strong>
+                    </div>
+
+                    <div className="commandes-step-total grand">
+                      <span>Total à payer par le client</span>
+                      <strong>{formatPrice(customerTotal)}</strong>
+                    </div>
+                  </div>
+                )}
+
+                {/* ÉTAPE 4 : RÉCAPITULATIF */}
+                {currentStep === 4 && (
+                  <div className="commandes-step-content">
+                    <div className="commandes-step-heading">
+                      <span>04</span>
+                      <div>
+                        <h4>Récapitulatif de la commande</h4>
+                        <p>Vérifiez les informations avant de confirmer.</p>
+                      </div>
+                    </div>
+
+                    <div className="commandes-review-section">
+                      <div className="commandes-review-title">
+                        <strong>Informations du client</strong>
+                        <button type="button" onClick={() => setCurrentStep(1)}>
+                          Modifier
+                        </button>
+                      </div>
+
+                      <div className="commandes-review-info">
+                        <div>
+                          <span>Client</span>
+                          <strong>{client}</strong>
+                        </div>
+
+                        <div>
+                          <span>Téléphone</span>
+                          <strong>{phone || "Non renseigné"}</strong>
+                        </div>
+
+                        <div>
+                          <span>Adresse</span>
+                          <strong>{address || "Non renseignée"}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="commandes-review-section">
+                      <div className="commandes-review-title">
+                        <strong>Produits</strong>
+                        <button type="button" onClick={() => setCurrentStep(2)}>
+                          Modifier
+                        </button>
+                      </div>
+
+                      <div className="commandes-review-products">
+                        {newOrderProducts.map((product, index) => (
+                          <div key={`${product.name}-${index}`}>
+                            <div>
+                              <strong>{product.name}</strong>
+                              <span>
+                                {product.quantity} {product.unit} ×{" "}
+                                {formatPrice(product.price)}
+                              </span>
+                            </div>
+
+                            <strong>
+                              {formatPrice(product.quantity * product.price)}
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="commandes-review-section">
+                      <div className="commandes-review-title">
+                        <strong>Paiement</strong>
+                        <button type="button" onClick={() => setCurrentStep(3)}>
+                          Modifier
+                        </button>
+                      </div>
+
+                      <div className="commandes-review-info">
+                        <div>
+                          <span>Réception du paiement</span>
+                          <strong>{paymentReceiver}</strong>
+                        </div>
+
+                        <div>
+                          <span>Frais de livraison</span>
+                          <strong>{formatPrice(deliveryAmount)}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="commandes-review-total">
+                      <span>Total à payer par le client</span>
+                      <strong>{formatPrice(customerTotal)}</strong>
+                    </div>
+
+                    <p className="commandes-review-hint">
+                      Vérifiez les informations. La commande sera créée avec le
+                      statut « En attente ».
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Pied de formulaire */}
+              <div className="commandes-step-footer">
+                <div className="commandes-step-counter">
+                  Étape {currentStep} sur 4
+                </div>
+
+                <div className="commandes-step-actions">
+                  {currentStep > 1 && (
+                    <button
+                      type="button"
+                      className="commandes-step-previous"
+                      onClick={handlePreviousStep}
+                    >
+                      Précédent
+                    </button>
+                  )}
+
+                  {currentStep < 4 ? (
+                    <button
+                      type="button"
+                      className="commandes-step-next"
+                      onClick={handleNextStep}
+                      disabled={
+                        (currentStep === 1 && !isClientStepValid) ||
+                        (currentStep === 2 && !isProductsStepValid) ||
+                        (currentStep === 3 && !isPaymentStepValid)
+                      }
+                    >
+                      Suivant
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="commandes-step-next"
+                      disabled={!isOrderValid}
+                      onClick={handleCreateOrder}
+                    >
+                      <CheckCircle size={14} />
+                      Créer la commande
+                    </button>
+                  )}
                 </div>
               </div>
-
-              <div className="commandes-review-total">
-                <span>Total à payer par le client</span>
-                <strong>{formatPrice(customerTotal)}</strong>
-              </div>
-
-              <p className="commandes-review-hint">
-                Vérifiez les informations. La commande sera créée avec le
-                statut « En attente ».
-              </p>
             </div>
-          )}
-        </div>
-
-        {/* Pied de formulaire */}
-        <div className="commandes-step-footer">
-          <div className="commandes-step-counter">
-            Étape {currentStep} sur 4
-          </div>
-
-          <div className="commandes-step-actions">
-            {currentStep > 1 && (
-              <button
-                type="button"
-                className="commandes-step-previous"
-                onClick={handlePreviousStep}
-              >
-                {/* <ChevronLeft size={14} /> */}
-                Précédent
-              </button>
-            )}
-
-            {currentStep < 4 ? (
-              <button
-                type="button"
-                className="commandes-step-next"
-                onClick={handleNextStep}
-                disabled={
-                    (currentStep === 1 && !isClientStepValid) ||
-                    (currentStep === 2 && !isProductsStepValid) ||
-                    (currentStep === 3 && !isPaymentStepValid)
-                }
-                >
-                Suivant
-                {/* <ChevronRight size={14} /> */}
-            </button>
-            ) : (
-             <button
-                type="button"
-                className="commandes-step-next"
-                disabled={!isOrderValid}
-                onClick={handleCreateOrder}
-                >
-                <CheckCircle size={14} />
-                Créer la commande
-            </button>
-            )}
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-)}
+      )}
     </div>
   );
 }

@@ -1,0 +1,609 @@
+
+.comptabilite-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--text);
+  font-size: 11px;
+
+  .comptabilite-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 5px;
+    }
+
+    p {
+      color: var(--text-muted);
+      margin: 0;
+    }
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  .comptabilite-add-button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--back-jaune);
+    color: var(--gold);
+    border: none;
+    border-radius: 7px;
+    padding: 9px 12px;
+    font-size: 11px;
+    transition: all 0.3s;
+
+    &:hover {
+      background-color: rgb(255, 247, 231);
+      transform: translateY(-3px);
+    }
+  }
+
+  .comptabilite-balance {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+
+    .comptabilite-balance-info {
+      span {
+        color: var(--text-muted);
+      }
+
+      h3 {
+        font-size: 23px;
+        font-weight: 600;
+        margin: 8px 0;
+      }
+
+      p {
+        color: var(--text-muted);
+        margin: 0;
+      }
+    }
+
+    .comptabilite-balance-icon {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      color: var(--gold-dark);
+      background: var(--back-jaune);
+      border-radius: 9px;
+    }
+  }
+
+  .comptabilite-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .comptabilite-stat-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px;
+
+    .comptabilite-stat-icon {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+
+      &.income {
+        color: #27966b;
+      }
+
+      &.expense {
+        color: #d45c5c;
+      }
+
+      &.pending {
+        color: #c58b27;
+      }
+    }
+
+    span {
+      display: block;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0;
+    }
+  }
+
+  .comptabilite-pending-section,
+  .comptabilite-history {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .comptabilite-section-title {
+    padding: 13px;
+    border-bottom: 1px solid var(--border);
+
+    > div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #c58b27;
+    }
+
+    h3 {
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      margin: 0;
+    }
+  }
+
+  .comptabilite-pending-list {
+    padding: 0 13px;
+  }
+
+  .comptabilite-pending-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    .comptabilite-pending-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+
+      span {
+        color: var(--text-muted);
+      }
+    }
+
+    > strong {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    button {
+      border: none;
+      background: var(--back-jaune);
+      color: var(--gold);
+      border-radius: 6px;
+      padding: 7px 10px;
+      white-space: nowrap;
+
+      &:hover {
+        background: rgb(255, 247, 231);
+      }
+    }
+  }
+
+  .comptabilite-history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    padding: 13px;
+    border-bottom: 1px solid var(--border);
+
+    h3 {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0 0 5px;
+    }
+
+    p {
+      color: var(--text-muted);
+      margin: 0;
+    }
+  }
+
+  .comptabilite-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    select {
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0 8px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+  }
+
+  .comptabilite-search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 200px;
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-muted);
+
+    input {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+    }
+  }
+
+  .comptabilite-table-container {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .comptabilite-table {
+    width: 100%;
+    border-collapse: collapse;
+    white-space: nowrap;
+
+    th {
+      padding: 12px 13px;
+      text-align: left;
+      background: #fafafa;
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    td {
+      padding: 12px 13px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .comptabilite-reference {
+      color: var(--gold-dark);
+      font-weight: 600;
+    }
+
+    .comptabilite-amount {
+      font-weight: 600;
+    }
+  }
+
+  .comptabilite-direction,
+  .comptabilite-status {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 20px;
+    padding: 4px 8px;
+    font-size: 10px;
+
+    &.income,
+    &.confirmed {
+      color: #27966b;
+      background: #eaf7f0;
+    }
+
+    &.expense {
+      color: #d45c5c;
+      background: #fff0f0;
+    }
+
+    &.waiting {
+      color: #b98222;
+      background: #fff7e8;
+    }
+  }
+
+  .comptabilite-view-button {
+    display: grid;
+    place-items: center;
+    padding: 5px;
+    color: var(--text-muted);
+    background: transparent;
+    border: none;
+
+    &:hover {
+      color: var(--gold-dark);
+    }
+  }
+
+  .comptabilite-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 35px 15px;
+    color: var(--text-muted);
+
+    strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+  }
+
+  .comptabilite-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(20, 20, 20, 0.35);
+    backdrop-filter: blur(3px);
+  }
+
+  .comptabilite-modal {
+    width: 100%;
+    max-width: 520px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.12);
+
+    form {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+  }
+
+  .comptabilite-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 17px;
+    border-bottom: 1px solid var(--border);
+
+    h3 {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0 0 5px;
+    }
+
+    p {
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    button {
+      display: grid;
+      place-items: center;
+      padding: 5px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+
+      &:hover {
+        color: var(--text);
+      }
+    }
+  }
+
+  .comptabilite-form-body {
+    padding: 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    overflow-y: auto;
+  }
+
+  .comptabilite-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    label {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+      background: #fff;
+      color: var(--text);
+      font-size: 11px;
+      box-sizing: border-box;
+
+      &:focus {
+        border-color: var(--gold);
+      }
+    }
+
+    textarea {
+      resize: vertical;
+    }
+  }
+
+  .comptabilite-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .comptabilite-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 17px;
+    border-top: 1px solid var(--border);
+  }
+
+  .comptabilite-cancel-button,
+  .comptabilite-submit-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 13px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+
+  .comptabilite-cancel-button {
+    color: var(--text-muted);
+    background: #fff;
+    border: 1px solid var(--border);
+
+    &:hover {
+      background: #fafafa;
+    }
+  }
+
+  .comptabilite-submit-button {
+    color: #fff;
+    background: var(--gold);
+    border: 1px solid var(--gold);
+
+    &:hover {
+      filter: brightness(0.95);
+    }
+  }
+
+  .comptabilite-detail-body {
+    padding: 17px;
+    overflow-y: auto;
+  }
+
+  .comptabilite-detail-amount {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0 20px;
+    border-bottom: 1px solid var(--border);
+
+    > span:first-child {
+      color: var(--text-muted);
+    }
+
+    h2 {
+      font-size: 22px;
+      font-weight: 600;
+      margin: 0;
+    }
+  }
+
+  .comptabilite-detail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    padding-top: 17px;
+
+    > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+
+      span {
+        color: var(--text-muted);
+      }
+
+      strong {
+        text-align: right;
+        font-weight: 500;
+      }
+    }
+  }
+
+  .comptabilite-confirm-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 18px;
+    padding: 11px;
+    color: #a87822;
+    background: #fff8e9;
+    border-radius: 7px;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 900px) {
+    .comptabilite-history-header {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .comptabilite-filters {
+      width: 100%;
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (max-width: 650px) {
+    .comptabilite-header {
+      align-items: flex-start;
+      gap: 12px;
+      flex-direction: column;
+    }
+
+    .comptabilite-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .comptabilite-search {
+      width: 100%;
+    }
+
+    .comptabilite-filters {
+      select {
+        flex: 1;
+      }
+    }
+
+    .comptabilite-form-row {
+      grid-template-columns: 1fr;
+    }
+
+    .comptabilite-pending-item {
+      flex-wrap: wrap;
+    }
+  }
+}
