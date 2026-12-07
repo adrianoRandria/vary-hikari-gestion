@@ -1,0 +1,446 @@
+
+.administration-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 11px;
+
+  .administration-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    h2 {
+      margin: 0 0 5px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+  }
+
+  .administration-refresh,
+  .administration-action,
+  .administration-device-toggle,
+  .administration-revoke {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: white;
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+    transition: 0.2s ease;
+
+    &:hover:not(:disabled) {
+      border-color: var(--gold);
+      color: var(--gold-dark);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .administration-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .administration-stat {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    color: var(--gold-dark);
+
+    div {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    strong {
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    span {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+  }
+
+  .administration-card {
+    padding: 16px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .administration-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 15px;
+
+    h3 {
+      margin: 0 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+  }
+
+  .administration-search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 230px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-muted);
+
+    input {
+      width: 100%;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font: inherit;
+
+      &::placeholder {
+        color: #a5a5a5;
+      }
+    }
+
+    &:focus-within {
+      border-color: var(--gold);
+    }
+  }
+
+  .administration-users {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .administration-user {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 13px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .administration-user-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 180px;
+  }
+
+  .administration-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #f8f3e8;
+    color: var(--gold-dark);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .administration-user-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    strong {
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    span,
+    small {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+  }
+
+  .administration-user-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+
+    select {
+      max-width: 135px;
+      padding: 7px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+      background: white;
+      color: var(--text);
+      font: inherit;
+
+      &:focus {
+        border-color: var(--gold);
+      }
+
+      &:disabled {
+        opacity: 0.6;
+      }
+    }
+  }
+
+  .administration-status {
+    padding: 5px 8px;
+    border-radius: 5px;
+    font-size: 10px;
+
+    &.is-active {
+      background: #eaf6ef;
+      color: #278456;
+    }
+
+    &.is-inactive {
+      background: #fceeee;
+      color: #c34d4d;
+    }
+  }
+
+  .administration-device-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 5px;
+    padding: 13px;
+    border-radius: 7px;
+    background: #fafafa;
+  }
+
+  .administration-device-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--gold-dark);
+    font-weight: 600;
+  }
+
+  .administration-device {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+
+    div {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    strong {
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    span,
+    small {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+  }
+
+  .administration-revoke {
+    border-color: #f0d4d4;
+    color: #c34d4d;
+
+    &:hover:not(:disabled) {
+      border-color: #c34d4d;
+      color: #c34d4d;
+    }
+  }
+
+  .administration-revoked {
+    color: #c34d4d !important;
+  }
+
+  .administration-no-device,
+  .administration-empty,
+  .administration-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 20px;
+    color: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .administration-error,
+  .administration-success {
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 10px;
+  }
+
+  .administration-error {
+    background: #fff0f0;
+    color: #bd4545;
+  }
+
+  .administration-success {
+    background: #edf8f1;
+    color: #278456;
+  }
+
+  .administration-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgb(0 0 0 / 35%);
+    backdrop-filter: blur(3px);
+  }
+
+  .administration-modal {
+    position: relative;
+    width: 100%;
+    max-width: 360px;
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: white;
+    box-shadow: 0 15px 45px rgb(0 0 0 / 12%);
+
+    h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+  }
+
+  .administration-modal-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    padding: 5px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .administration-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font: inherit;
+      cursor: pointer;
+    }
+  }
+
+  .administration-cancel {
+    border: 1px solid var(--border);
+    background: white;
+    color: var(--text-muted);
+  }
+
+  .administration-confirm {
+    border: 1px solid var(--gold);
+    background: var(--gold);
+    color: white;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .administration-spin {
+    animation: administration-rotate 1s linear infinite;
+  }
+
+  @keyframes administration-rotate {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (max-width: 700px) {
+    .administration-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .administration-card-header {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .administration-search {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .administration-user {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .administration-user-controls {
+      justify-content: flex-start;
+    }
+  }
+}

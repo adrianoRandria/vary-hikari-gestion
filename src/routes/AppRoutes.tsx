@@ -26,6 +26,7 @@ import Clients from "../pages/Clients/Clients";
 import Comptabilite from "../pages/Comptabilite/Comptabilite";
 import Rapports from "../pages/Rapports/Rapports";
 import Parametres from "../pages/Parametres/Parametres";
+import Administration from "../pages/Administration/Administration";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -36,8 +37,91 @@ const allowedRoles: UserRole[] = [
   "employee",
 ];
 
+const DEVICE_STORAGE_KEY = "vary_hikari_device_id";
+
 function isUserRole(role: string): role is UserRole {
   return allowedRoles.includes(role as UserRole);
+}
+
+// Identifiant unique de cette installation.
+function getDeviceId(): string {
+  let deviceId = localStorage.getItem(DEVICE_STORAGE_KEY);
+
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+    localStorage.setItem(DEVICE_STORAGE_KEY, deviceId);
+  }
+
+  return deviceId;
+}
+
+// Informations sur le navigateur et le système.
+function getDeviceInfo() {
+  const ua = navigator.userAgent;
+
+  let browser = "Navigateur inconnu";
+  let operatingSystem = "Système inconnu";
+
+  if (ua.includes("Edg/")) browser = "Microsoft Edge";
+  else if (ua.includes("Chrome/")) browser = "Google Chrome";
+  else if (ua.includes("Firefox/")) browser = "Mozilla Firefox";
+  else if (ua.includes("Safari/")) browser = "Safari";
+
+  if (ua.includes("Windows")) operatingSystem = "Windows";
+  else if (ua.includes("Mac OS")) operatingSystem = "macOS";
+  else if (ua.includes("Android")) operatingSystem = "Android";
+  else if (ua.includes("iPhone") || ua.includes("iPad")) {
+    operatingSystem = "iOS";
+  }
+  else if (ua.includes("Linux")) operatingSystem = "Linux";
+
+  return {
+    browser,
+    operatingSystem,
+    deviceLabel: `${operatingSystem} - ${browser}`,
+  };
+}
+
+async function registerDevice(userId: string): Promise<boolean> {
+  const deviceId = getDeviceId();
+
+const { data: existingDevice, error: selectError } = await supabase
+  .from("user_devices")
+  .select("id, revoked_at")
+  .eq("user_id", userId)
+  .eq("device_id", deviceId)
+  .maybeSingle();
+
+  if (selectError) return false;
+
+  // Un appareil révoqué ne peut pas se reconnecter.
+  if (existingDevice?.revoked_at) return false;
+
+  const now = new Date().toISOString();
+
+  if (existingDevice) {
+    const { error } = await supabase
+      .from("user_devices")
+      .update({ last_seen_at: now })
+      .eq("id", existingDevice.id);
+
+    return !error;
+  }
+
+  const deviceInfo = getDeviceInfo();
+
+  const { error } = await supabase
+    .from("user_devices")
+    .insert({
+      user_id: userId,
+      device_id: deviceId,
+      device_label: deviceInfo.deviceLabel,
+      browser: deviceInfo.browser,
+      operating_system: deviceInfo.operatingSystem,
+      last_seen_at: now,
+    });
+
+  return !error;
 }
 
 function AppRoutes() {
@@ -71,6 +155,17 @@ function AppRoutes() {
         return;
       }
 
+      const deviceRegistered = await registerDevice(session.user.id);
+
+      if (!active) return;
+
+      if (!deviceRegistered) {
+        setRole(null);
+        setAuthStatus("unauthenticated");
+        await supabase.auth.signOut();
+        return;
+      }
+
       setRole(profile.role);
       setAuthStatus("authenticated");
     };
@@ -82,7 +177,6 @@ function AppRoutes() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      // On diffère la vérification pour éviter un conflit avec Supabase Auth.
       setTimeout(() => {
         void checkSession(session);
       }, 0);
@@ -94,14 +188,75 @@ function AppRoutes() {
     };
   }, []);
 
+  // Vérification régulière du compte et de l'appareil.
+ useEffect(() => {
+  if (authStatus !== "authenticated") return;
+
+  let checking = false;
+
+  const verifyAccess = async () => {
+    if (checking) return;
+
+    checking = true;
+
+    try {
+      const { data: { user }, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError || !user) {
+        await supabase.auth.signOut();
+        return;
+      }
+
+      const { data: activeUser, error: userError } =
+        await supabase.rpc("is_active_user");
+
+      if (userError || !activeUser) {
+        await supabase.auth.signOut();
+        return;
+      }
+
+      const deviceId = getDeviceId();
+
+      const { data: device, error: deviceError } = await supabase
+        .from("user_devices")
+        .select("id, revoked_at")
+        .eq("user_id", user.id)
+        .eq("device_id", deviceId)
+        .maybeSingle();
+
+      if (deviceError || !device || device.revoked_at) {
+        await supabase.auth.signOut();
+        return;
+      }
+
+      await supabase
+        .from("user_devices")
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq("id", device.id);
+
+    } catch {
+      // Une erreur réseau temporaire ne déconnecte pas immédiatement.
+    } finally {
+      checking = false;
+    }
+  };
+
+  const interval = window.setInterval(() => {
+    void verifyAccess();
+  }, 30000);
+
+  return () => window.clearInterval(interval);
+}, [authStatus]);
+
   if (authStatus === "loading") {
-  return (
-    <div className="session-loader">
-      <LoaderCircle className="session-loader-icon" />
-      <span>Chargement de la session...</span>
-    </div>
-  );
-}
+    return (
+      <div className="session-loader">
+        <LoaderCircle className="session-loader-icon" />
+        <span>Chargement de la session...</span>
+      </div>
+    );
+  }
 
   return (
     <AuthContext.Provider
@@ -136,6 +291,7 @@ function AppRoutes() {
           <Route path="/comptabilite" element={<Comptabilite />} />
           <Route path="/rapports" element={<Rapports />} />
           <Route path="/parametres" element={<Parametres />} />
+         
         </Route>
 
         <Route
@@ -147,6 +303,17 @@ function AppRoutes() {
           path="*"
           element={<Navigate to="/dashboard" replace />}
         />
+
+         <Route
+            path="/administration"
+            element={
+              authStatus === "authenticated" && role === "admin"
+                ? <MainLayout />
+                : <Navigate to="/dashboard" replace />
+            }
+          >
+            <Route index element={<Administration />} />
+          </Route>
       </Routes>
     </AuthContext.Provider>
   );

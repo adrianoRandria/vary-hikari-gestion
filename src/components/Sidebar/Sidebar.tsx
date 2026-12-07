@@ -10,10 +10,10 @@ import {
   Wallet,
   ChartNoAxesCombined,
   Settings,
- 
-  
+  ShieldCheck,
 } from "lucide-react";
 
+import { useAuth } from "../../contexts/AuthContext";
 import logo from "../../assets/logohikariblanc.png";
 import "./Sidebar.scss";
 
@@ -23,7 +23,7 @@ type SidebarProps = {
 };
 
 function Sidebar({ open, onClose }: SidebarProps) {
-  // const navigate = useNavigate();
+  const { isAdmin } = useAuth();
 
   const menus = [
     {
@@ -68,11 +68,6 @@ function Sidebar({ open, onClose }: SidebarProps) {
     },
   ];
 
-  // const handleLogout = () => {
-  //   navigate("/login");
-  //   onClose();
-  // };
-
   return (
     <>
       {open && (
@@ -83,20 +78,7 @@ function Sidebar({ open, onClose }: SidebarProps) {
         <div className="sidebar-top">
           <div className="sidebar-brand">
             <img src={logo} alt="Vary Hikari" />
-
-            {/* <button
-              className="sidebar-close"
-              type="button"
-              onClick={onClose}
-              aria-label="Fermer le menu"
-            >
-              <X size={19} />
-            </button> */}
           </div>
-
-          {/* <div className="sidebar-label">
-            MENU PRINCIPAL
-          </div> */}
 
           <nav className="sidebar-nav">
             {menus.map((menu) => {
@@ -120,6 +102,19 @@ function Sidebar({ open, onClose }: SidebarProps) {
         </div>
 
         <div className="sidebar-bottom">
+          {isAdmin && (
+            <NavLink
+              to="/administration"
+              className={({ isActive }) =>
+                isActive ? "sidebar-link active" : "sidebar-link"
+              }
+              onClick={onClose}
+            >
+              <ShieldCheck size={17} strokeWidth={1.8} />
+              <span>Administration</span>
+            </NavLink>
+          )}
+
           <NavLink
             to="/parametres"
             className={({ isActive }) =>
@@ -130,15 +125,6 @@ function Sidebar({ open, onClose }: SidebarProps) {
             <Settings size={17} strokeWidth={1.8} />
             <span>Paramètres</span>
           </NavLink>
-
-          {/* <button
-            className="sidebar-logout"
-            type="button"
-            onClick={handleLogout}
-          >
-            <LogOut size={17} strokeWidth={1.8} />
-            <span>Déconnexion</span>
-          </button> */}
 
           <div className="sidebar-footer">
             Vary Hikari Gestion
