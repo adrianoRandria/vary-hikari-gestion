@@ -103,9 +103,9 @@ function Administration() {
     return value.includes(search.toLowerCase());
   });
 
-  const selectedDevices = devices.filter(
-    (device) => device.user_id === selectedUser
-  );
+  // const selectedDevices = devices.filter(
+  //   (device) => device.user_id === selectedUser
+  // );
 
   const executeAction = async () => {
     if (!pendingAction || saving) return;
