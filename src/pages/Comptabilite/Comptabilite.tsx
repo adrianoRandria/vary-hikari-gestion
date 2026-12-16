@@ -143,7 +143,10 @@ const getStatusLabel = (status: string): Status =>
   status === "pending" ? "En attente" : "Confirmé";
 
 function Comptabilite() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, role } = useAuth();
+
+  // Le comptable ne doit pas accéder à la répartition de trésorerie.
+  const canSeeCashAllocation = role !== "accountant";
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [supplierPurchases, setSupplierPurchases] = useState<SupplierPurchase[]>([]);
@@ -190,7 +193,6 @@ function Comptabilite() {
         customersResult,
         suppliersResult,
         purchaseItemsResult,
-        cashPositionResult,
       ] = await Promise.all([
         supabase
           .from("accounting_transactions")
@@ -218,11 +220,6 @@ function Comptabilite() {
         supabase
           .from("supplier_purchase_items")
           .select("purchase_id, total_cost"),
-
-        supabase
-          .from("accounting_cash_position")
-          .select("*")
-          .maybeSingle(),
       ]);
 
       if (transactionsResult.error) throw transactionsResult.error;
@@ -231,7 +228,6 @@ function Comptabilite() {
       if (customersResult.error) throw customersResult.error;
       if (suppliersResult.error) throw suppliersResult.error;
       if (purchaseItemsResult.error) throw purchaseItemsResult.error;
-      if (cashPositionResult.error) throw cashPositionResult.error;
 
       const transactionsData = transactionsResult.data ?? [];
       const orders = (ordersResult.data ?? []) as OrderInfo[];
@@ -240,20 +236,38 @@ function Comptabilite() {
       const suppliers = (suppliersResult.data ?? []) as SupplierInfo[];
       const purchaseItems = purchaseItemsResult.data ?? [];
 
-      const position = cashPositionResult.data as AccountingCashPosition | null;
+      // Seuls les rôles autorisés chargent les données de répartition.
+      if (canSeeCashAllocation) {
+        const { data, error } = await supabase
+          .from("accounting_cash_position")
+          .select("*")
+          .maybeSingle();
 
-      setCashPosition(
-        position
-          ? {
-              cash_balance: Number(position.cash_balance || 0),
-              supplier_reserve: Number(position.supplier_reserve || 0),
-              vary_hikari_available: Number(position.vary_hikari_available || 0),
-              sold_goods_reserve: Number(position.sold_goods_reserve || 0),
-              unpaid_transport: Number(position.unpaid_transport || 0),
-              unsold_stock_debt: Number(position.unsold_stock_debt || 0),
-            }
-          : null
-      );
+        if (error) throw error;
+
+        const position = data as AccountingCashPosition | null;
+
+        setCashPosition(
+          position
+            ? {
+                cash_balance: Number(position.cash_balance || 0),
+                supplier_reserve: Number(position.supplier_reserve || 0),
+                vary_hikari_available: Number(
+                  position.vary_hikari_available || 0
+                ),
+                sold_goods_reserve: Number(
+                  position.sold_goods_reserve || 0
+                ),
+                unpaid_transport: Number(position.unpaid_transport || 0),
+                unsold_stock_debt: Number(
+                  position.unsold_stock_debt || 0
+                ),
+              }
+            : null
+        );
+      } else {
+        setCashPosition(null);
+      }
 
       const customerMap = new Map(
         customers.map((customer) => [customer.id, customer.name])
@@ -391,7 +405,7 @@ function Comptabilite() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [role]);
 
   const balance = useMemo(() => {
     return transactions.reduce((total, transaction) => {
@@ -734,83 +748,84 @@ function Comptabilite() {
         </div>
       </div>
 
-      {/* Répartition de la trésorerie */}
-      <section className="comptabilite-allocation">
-        <div className="comptabilite-allocation-header">
-          <div>
-            {/* <ShieldCheck size={16} /> */}
-            <h3>Répartition de la trésorerie</h3>
-          </div>
-          <span>Calculée automatiquement</span>
-        </div>
-
-        <div className="comptabilite-allocation-grid">
-          <div className="comptabilite-allocation-card supplier">
-            <div className="comptabilite-allocation-label">
-              <span>Réserve fournisseur</span>
-              <Wallet size={16} />
+      {/* Répartition de la trésorerie : masquée pour le comptable */}
+      {canSeeCashAllocation && (
+        <section className="comptabilite-allocation">
+          <div className="comptabilite-allocation-header">
+            <div>
+              <h3>Répartition de la trésorerie</h3>
             </div>
-            <strong>
-              {loading || !cashPosition
-                ? "..."
-                : formatAmount(cashPosition.supplier_reserve)}
-            </strong>
-            <p>Montant réservé pour les obligations fournisseur.</p>
+            <span>Calculée automatiquement</span>
           </div>
 
-          <div className="comptabilite-allocation-card available">
-            <div className="comptabilite-allocation-label">
-              <span>Disponible Vary Hikari</span>
-              <TrendingUp size={16} />
+          <div className="comptabilite-allocation-grid">
+            <div className="comptabilite-allocation-card supplier">
+              <div className="comptabilite-allocation-label">
+                <span>Réserve fournisseur</span>
+                <Wallet size={16} />
+              </div>
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.supplier_reserve)}
+              </strong>
+              <p>Montant réservé pour les obligations fournisseur.</p>
             </div>
-            <strong>
-              {loading || !cashPosition
-                ? "..."
-                : formatAmount(cashPosition.vary_hikari_available)}
-            </strong>
-            <p>Disponible pour les dépenses et transferts ordinaires.</p>
-          </div>
-        </div>
 
-        <div className="comptabilite-allocation-details">
-          <div>
-            <div className="comptabilite-allocation-detail-label">
-              <Package size={14} />
-              <span>Réserve sur le riz déjà vendu</span>
+            <div className="comptabilite-allocation-card available">
+              <div className="comptabilite-allocation-label">
+                <span>Disponible Vary Hikari</span>
+                <TrendingUp size={16} />
+              </div>
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.vary_hikari_available)}
+              </strong>
+              <p>Disponible pour les dépenses et transferts ordinaires.</p>
             </div>
-            <strong>
-              {loading || !cashPosition
-                ? "..."
-                : formatAmount(cashPosition.sold_goods_reserve)}
-            </strong>
-          </div>
-
-          <div>
-            <div className="comptabilite-allocation-detail-label">
-              <Truck size={14} />
-              <span>Transport fournisseur impayé</span>
-            </div>
-            <strong>
-              {loading || !cashPosition
-                ? "..."
-                : formatAmount(cashPosition.unpaid_transport)}
-            </strong>
           </div>
 
-          <div className="stock-debt">
-            <div className="comptabilite-allocation-detail-label">
-              <Package size={14} />
-              <span>Dette du riz encore en stock</span>
+          <div className="comptabilite-allocation-details">
+            <div>
+              <div className="comptabilite-allocation-detail-label">
+                <Package size={14} />
+                <span>Réserve sur le riz déjà vendu</span>
+              </div>
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.sold_goods_reserve)}
+              </strong>
             </div>
-            <strong>
-              {loading || !cashPosition
-                ? "..."
-                : formatAmount(cashPosition.unsold_stock_debt)}
-            </strong>
-            <p>Dette suivie séparément, non incluse dans la réserve actuelle.</p>
+
+            <div>
+              <div className="comptabilite-allocation-detail-label">
+                <Truck size={14} />
+                <span>Transport fournisseur impayé</span>
+              </div>
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.unpaid_transport)}
+              </strong>
+            </div>
+
+            <div className="stock-debt">
+              <div className="comptabilite-allocation-detail-label">
+                <Package size={14} />
+                <span>Dette du riz encore en stock</span>
+              </div>
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.unsold_stock_debt)}
+              </strong>
+              <p>Dette suivie séparément, non incluse dans la réserve actuelle.</p>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Statistiques */}
       <div className="comptabilite-stats">

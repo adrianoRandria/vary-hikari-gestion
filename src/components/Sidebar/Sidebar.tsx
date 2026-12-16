@@ -23,7 +23,7 @@ type SidebarProps = {
 };
 
 function Sidebar({ open, onClose }: SidebarProps) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, role } = useAuth();
 
   const menus = [
     {
@@ -68,6 +68,19 @@ function Sidebar({ open, onClose }: SidebarProps) {
     },
   ];
 
+  const visibleMenus =
+    role === "accountant"
+      ? menus.filter((menu) =>
+          [
+            "/commandes",
+            "/produits",
+            "/stocks",
+            "/clients",
+            "/comptabilite",
+          ].includes(menu.path)
+        )
+      : menus;
+
   return (
     <>
       {open && (
@@ -81,7 +94,7 @@ function Sidebar({ open, onClose }: SidebarProps) {
           </div>
 
           <nav className="sidebar-nav">
-            {menus.map((menu) => {
+            {visibleMenus.map((menu) => {
               const Icon = menu.icon;
 
               return (
@@ -115,16 +128,18 @@ function Sidebar({ open, onClose }: SidebarProps) {
             </NavLink>
           )}
 
-          <NavLink
-            to="/parametres"
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-            onClick={onClose}
-          >
-            <Settings size={17} strokeWidth={1.8} />
-            <span>Paramètres</span>
-          </NavLink>
+          {role !== "accountant" && (
+            <NavLink
+              to="/parametres"
+              className={({ isActive }) =>
+                isActive ? "sidebar-link active" : "sidebar-link"
+              }
+              onClick={onClose}
+            >
+              <Settings size={17} strokeWidth={1.8} />
+              <span>Paramètres</span>
+            </NavLink>
+          )}
 
           <div className="sidebar-footer">
             Vary Hikari Gestion
