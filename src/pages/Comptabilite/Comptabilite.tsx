@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   X,
   Receipt,
+  ShieldCheck,
+  Package,
+  Truck,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
@@ -40,6 +43,7 @@ interface Transaction {
   orderId: string | null;
   supplierPurchaseId: string | null;
 }
+
 interface SupplierPurchase {
   id: string;
   reference: string;
@@ -53,6 +57,16 @@ interface SupplierPurchase {
   remainingAmount: number;
   availableAmount: number;
 }
+
+interface AccountingCashPosition {
+  cash_balance: number;
+  supplier_reserve: number;
+  vary_hikari_available: number;
+  sold_goods_reserve: number;
+  unpaid_transport: number;
+  unsold_stock_debt: number;
+}
+
 interface OrderInfo {
   id: string;
   reference: string;
@@ -133,6 +147,8 @@ function Comptabilite() {
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [supplierPurchases, setSupplierPurchases] = useState<SupplierPurchase[]>([]);
+  const [cashPosition, setCashPosition] =
+    useState<AccountingCashPosition | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -162,7 +178,6 @@ function Comptabilite() {
     (purchase) => purchase.id === form.supplierPurchaseId
   );
 
-  // Chargement des données depuis Supabase
   const loadData = async () => {
     setLoading(true);
     setNotification("");
@@ -175,6 +190,7 @@ function Comptabilite() {
         customersResult,
         suppliersResult,
         purchaseItemsResult,
+        cashPositionResult,
       ] = await Promise.all([
         supabase
           .from("accounting_transactions")
@@ -185,11 +201,11 @@ function Comptabilite() {
           .from("orders")
           .select("id, reference, customer_id"),
 
-       supabase
-        .from("supplier_purchases")
-        .select("id, reference, supplier_id, status, transport_cost")
-        .neq("status", "cancelled")
-        .order("created_at", { ascending: false }),
+        supabase
+          .from("supplier_purchases")
+          .select("id, reference, supplier_id, status, transport_cost")
+          .neq("status", "cancelled")
+          .order("created_at", { ascending: false }),
 
         supabase
           .from("customers")
@@ -202,6 +218,11 @@ function Comptabilite() {
         supabase
           .from("supplier_purchase_items")
           .select("purchase_id, total_cost"),
+
+        supabase
+          .from("accounting_cash_position")
+          .select("*")
+          .maybeSingle(),
       ]);
 
       if (transactionsResult.error) throw transactionsResult.error;
@@ -210,6 +231,7 @@ function Comptabilite() {
       if (customersResult.error) throw customersResult.error;
       if (suppliersResult.error) throw suppliersResult.error;
       if (purchaseItemsResult.error) throw purchaseItemsResult.error;
+      if (cashPositionResult.error) throw cashPositionResult.error;
 
       const transactionsData = transactionsResult.data ?? [];
       const orders = (ordersResult.data ?? []) as OrderInfo[];
@@ -217,6 +239,21 @@ function Comptabilite() {
       const customers = (customersResult.data ?? []) as CustomerInfo[];
       const suppliers = (suppliersResult.data ?? []) as SupplierInfo[];
       const purchaseItems = purchaseItemsResult.data ?? [];
+
+      const position = cashPositionResult.data as AccountingCashPosition | null;
+
+      setCashPosition(
+        position
+          ? {
+              cash_balance: Number(position.cash_balance || 0),
+              supplier_reserve: Number(position.supplier_reserve || 0),
+              vary_hikari_available: Number(position.vary_hikari_available || 0),
+              sold_goods_reserve: Number(position.sold_goods_reserve || 0),
+              unpaid_transport: Number(position.unpaid_transport || 0),
+              unsold_stock_debt: Number(position.unsold_stock_debt || 0),
+            }
+          : null
+      );
 
       const customerMap = new Map(
         customers.map((customer) => [customer.id, customer.name])
@@ -234,7 +271,6 @@ function Comptabilite() {
         purchases.map((purchase) => [purchase.id, purchase])
       );
 
-      // Calcul des montants commandés par approvisionnement
       const purchaseTotalMap = new Map<string, number>();
 
       purchaseItems.forEach((item) => {
@@ -246,7 +282,6 @@ function Comptabilite() {
         );
       });
 
-      // Calcul des paiements confirmés et en attente
       const purchasePaidMap = new Map<string, number>();
       const purchasePendingMap = new Map<string, number>();
 
@@ -273,37 +308,35 @@ function Comptabilite() {
         }
       });
 
-      // Préparation des approvisionnements avec leur situation financière
-     const formattedPurchases: SupplierPurchase[] = purchases.map((purchase) => {
-      const productTotal = purchaseTotalMap.get(purchase.id) || 0;
-      const transportCost = Number(purchase.transport_cost || 0);
-      const totalCost = productTotal + transportCost;
+      const formattedPurchases: SupplierPurchase[] = purchases.map((purchase) => {
+        const productTotal = purchaseTotalMap.get(purchase.id) || 0;
+        const transportCost = Number(purchase.transport_cost || 0);
+        const totalCost = productTotal + transportCost;
 
-      const paidAmount = purchasePaidMap.get(purchase.id) || 0;
-      const pendingAmount = purchasePendingMap.get(purchase.id) || 0;
+        const paidAmount = purchasePaidMap.get(purchase.id) || 0;
+        const pendingAmount = purchasePendingMap.get(purchase.id) || 0;
 
-      return {
-        id: purchase.id,
-        reference: purchase.reference,
-        supplierId: purchase.supplier_id,
-        supplierName:
-          supplierMap.get(purchase.supplier_id) || "Fournisseur inconnu",
-        status: purchase.status,
-        totalCost,
-        transportCost,
-        paidAmount,
-        pendingAmount,
-        remainingAmount: Math.max(0, totalCost - paidAmount),
-        availableAmount: Math.max(
-          0,
-          totalCost - paidAmount - pendingAmount
-        ),
-      };
-    });
+        return {
+          id: purchase.id,
+          reference: purchase.reference,
+          supplierId: purchase.supplier_id,
+          supplierName:
+            supplierMap.get(purchase.supplier_id) || "Fournisseur inconnu",
+          status: purchase.status,
+          totalCost,
+          transportCost,
+          paidAmount,
+          pendingAmount,
+          remainingAmount: Math.max(0, totalCost - paidAmount),
+          availableAmount: Math.max(
+            0,
+            totalCost - paidAmount - pendingAmount
+          ),
+        };
+      });
 
       setSupplierPurchases(formattedPurchases);
 
-      // Préparation de l'historique comptable
       const formattedTransactions: Transaction[] = transactionsData.map((row) => {
         const order = row.order_id
           ? orderMap.get(row.order_id)
@@ -323,25 +356,13 @@ function Comptabilite() {
 
         let party = row.party || "";
 
-        if (!party && customerName) {
-          party = customerName;
-        }
-
-        if (!party && supplierName) {
-          party = supplierName;
-        }
-
-        if (!party && order?.reference) {
-          party = `Commande ${order.reference}`;
-        }
-
+        if (!party && customerName) party = customerName;
+        if (!party && supplierName) party = supplierName;
+        if (!party && order?.reference) party = `Commande ${order.reference}`;
         if (!party && purchase?.reference) {
           party = `Approvisionnement ${purchase.reference}`;
         }
-
-        if (!party) {
-          party = row.description || "—";
-        }
+        if (!party) party = row.description || "—";
 
         return {
           id: row.id,
@@ -372,7 +393,6 @@ function Comptabilite() {
     loadData();
   }, []);
 
-  // Calcul du solde avec les transactions confirmées
   const balance = useMemo(() => {
     return transactions.reduce((total, transaction) => {
       if (transaction.status !== "Confirmé") return total;
@@ -383,7 +403,6 @@ function Comptabilite() {
     }, 0);
   }, [transactions]);
 
-  // Total des entrées confirmées du mois
   const monthlyIncome = useMemo(() => {
     const month = today().slice(0, 7);
 
@@ -397,7 +416,6 @@ function Comptabilite() {
       .reduce((total, transaction) => total + transaction.amount, 0);
   }, [transactions]);
 
-  // Total des sorties confirmées du mois
   const monthlyExpenses = useMemo(() => {
     const month = today().slice(0, 7);
 
@@ -411,14 +429,12 @@ function Comptabilite() {
       .reduce((total, transaction) => total + transaction.amount, 0);
   }, [transactions]);
 
-  // Montant total des opérations en attente
   const pendingAmount = useMemo(() => {
     return transactions
       .filter((transaction) => transaction.status === "En attente")
       .reduce((total, transaction) => total + transaction.amount, 0);
   }, [transactions]);
 
-  // Filtrage de l'historique
   const filteredTransactions = useMemo(() => {
     return transactions.filter((transaction) => {
       const searchValue = search.toLowerCase();
@@ -440,7 +456,6 @@ function Comptabilite() {
     });
   }, [transactions, search, filterDirection, filterStatus]);
 
-  // Changement de catégorie
   const handleCategoryChange = (category: Category) => {
     if (!isAdmin) return;
 
@@ -455,7 +470,6 @@ function Comptabilite() {
     }));
   };
 
-  // Changement du sens d'un transfert
   const handleDirectionChange = (direction: Direction) => {
     if (!isAdmin) return;
 
@@ -466,7 +480,6 @@ function Comptabilite() {
     }));
   };
 
-  // Réinitialisation du formulaire
   const resetForm = () => {
     setForm({
       category: "Paiement fournisseur",
@@ -481,7 +494,6 @@ function Comptabilite() {
     });
   };
 
-  // Sélection d'un approvisionnement fournisseur
   const handlePurchaseChange = (purchaseId: string) => {
     const purchase = supplierPurchases.find(
       (item) => item.id === purchaseId
@@ -495,7 +507,6 @@ function Comptabilite() {
     }));
   };
 
-  // Ajout d'une transaction dans Supabase
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -549,7 +560,7 @@ function Comptabilite() {
 
       if (amount > purchase.availableAmount) {
         setNotification(
-          `Montant trop élevé. Disponible : ${formatAmount(
+          `Montant trop élevé. Disponible sur cet approvisionnement : ${formatAmount(
             purchase.availableAmount
           )}.`
         );
@@ -567,7 +578,6 @@ function Comptabilite() {
 
     try {
       if (form.category === "Paiement fournisseur") {
-        // Paiement fournisseur : utilisation obligatoire de la RPC
         const { error } = await supabase.rpc("register_supplier_payment", {
           p_purchase_id: form.supplierPurchaseId,
           p_amount: amount,
@@ -579,7 +589,6 @@ function Comptabilite() {
 
         if (error) throw error;
       } else {
-        // Autres opérations : insertion classique
         const { error } = await supabase
           .from("accounting_transactions")
           .insert({
@@ -623,7 +632,6 @@ function Comptabilite() {
     }
   };
 
-  // Confirmation réelle d'une transaction en attente
   const confirmTransaction = async (id: string) => {
     if (!isAdmin || saving) return;
 
@@ -644,14 +652,12 @@ function Comptabilite() {
 
     try {
       if (transaction.category === "Paiement fournisseur") {
-        // Confirmation sécurisée du paiement fournisseur
         const { error } = await supabase.rpc("confirm_supplier_payment", {
           p_transaction_id: id,
         });
 
         if (error) throw error;
       } else {
-        // Confirmation des autres opérations
         const { error } = await supabase
           .from("accounting_transactions")
           .update({ status: "confirmed" })
@@ -684,6 +690,8 @@ function Comptabilite() {
     }
   };
 
+  const displayedBalance = cashPosition?.cash_balance ?? balance;
+
   return (
     <div className="comptabilite-page">
       <div className="comptabilite-header">
@@ -712,12 +720,13 @@ function Comptabilite() {
         </div>
       )}
 
-      {/* Solde principal */}
       <div className="comptabilite-balance">
         <div className="comptabilite-balance-info">
-          <span>Solde actuel du comptable</span>
-          <h3>{loading ? "Chargement..." : formatAmount(balance)}</h3>
-          <p>Solde calculé à partir des mouvements confirmés</p>
+          <span>Trésorerie totale du comptable</span>
+          <h3>
+            {loading ? "Chargement..." : formatAmount(displayedBalance)}
+          </h3>
+          <p>Solde réel des mouvements confirmés.</p>
         </div>
 
         <div className="comptabilite-balance-icon">
@@ -725,13 +734,90 @@ function Comptabilite() {
         </div>
       </div>
 
+      {/* Répartition de la trésorerie */}
+      <section className="comptabilite-allocation">
+        <div className="comptabilite-allocation-header">
+          <div>
+            {/* <ShieldCheck size={16} /> */}
+            <h3>Répartition de la trésorerie</h3>
+          </div>
+          <span>Calculée automatiquement</span>
+        </div>
+
+        <div className="comptabilite-allocation-grid">
+          <div className="comptabilite-allocation-card supplier">
+            <div className="comptabilite-allocation-label">
+              <span>Réserve fournisseur</span>
+              <Wallet size={16} />
+            </div>
+            <strong>
+              {loading || !cashPosition
+                ? "..."
+                : formatAmount(cashPosition.supplier_reserve)}
+            </strong>
+            <p>Montant réservé pour les obligations fournisseur.</p>
+          </div>
+
+          <div className="comptabilite-allocation-card available">
+            <div className="comptabilite-allocation-label">
+              <span>Disponible Vary Hikari</span>
+              <TrendingUp size={16} />
+            </div>
+            <strong>
+              {loading || !cashPosition
+                ? "..."
+                : formatAmount(cashPosition.vary_hikari_available)}
+            </strong>
+            <p>Disponible pour les dépenses et transferts ordinaires.</p>
+          </div>
+        </div>
+
+        <div className="comptabilite-allocation-details">
+          <div>
+            <div className="comptabilite-allocation-detail-label">
+              <Package size={14} />
+              <span>Réserve sur le riz déjà vendu</span>
+            </div>
+            <strong>
+              {loading || !cashPosition
+                ? "..."
+                : formatAmount(cashPosition.sold_goods_reserve)}
+            </strong>
+          </div>
+
+          <div>
+            <div className="comptabilite-allocation-detail-label">
+              <Truck size={14} />
+              <span>Transport fournisseur impayé</span>
+            </div>
+            <strong>
+              {loading || !cashPosition
+                ? "..."
+                : formatAmount(cashPosition.unpaid_transport)}
+            </strong>
+          </div>
+
+          <div className="stock-debt">
+            <div className="comptabilite-allocation-detail-label">
+              <Package size={14} />
+              <span>Dette du riz encore en stock</span>
+            </div>
+            <strong>
+              {loading || !cashPosition
+                ? "..."
+                : formatAmount(cashPosition.unsold_stock_debt)}
+            </strong>
+            <p>Dette suivie séparément, non incluse dans la réserve actuelle.</p>
+          </div>
+        </div>
+      </section>
+
       {/* Statistiques */}
       <div className="comptabilite-stats">
         <div className="comptabilite-stat-card">
           <div className="comptabilite-stat-icon income">
             <TrendingUp size={17} />
           </div>
-
           <div>
             <span>Entrées du mois</span>
             <h3>{loading ? "..." : formatAmount(monthlyIncome)}</h3>
@@ -742,7 +828,6 @@ function Comptabilite() {
           <div className="comptabilite-stat-icon expense">
             <TrendingDown size={17} />
           </div>
-
           <div>
             <span>Sorties du mois</span>
             <h3>{loading ? "..." : formatAmount(monthlyExpenses)}</h3>
@@ -753,7 +838,6 @@ function Comptabilite() {
           <div className="comptabilite-stat-icon pending">
             <Clock size={17} />
           </div>
-
           <div>
             <span>En attente</span>
             <h3>{loading ? "..." : formatAmount(pendingAmount)}</h3>
@@ -775,9 +859,7 @@ function Comptabilite() {
 
           <div className="comptabilite-pending-list">
             {transactions
-              .filter(
-                (transaction) => transaction.status === "En attente"
-              )
+              .filter((transaction) => transaction.status === "En attente")
               .map((transaction) => (
                 <div
                   className="comptabilite-pending-item"
@@ -872,17 +954,12 @@ function Comptabilite() {
                     <td className="comptabilite-reference">
                       {transaction.reference}
                     </td>
-
                     <td>{formatDate(transaction.date)}</td>
-
                     <td>{transaction.category}</td>
-
                     <td>{transaction.party}</td>
-
                     <td className="comptabilite-amount">
                       {formatAmount(transaction.amount)}
                     </td>
-
                     <td>
                       <span
                         className={`comptabilite-direction ${
@@ -894,7 +971,6 @@ function Comptabilite() {
                         {transaction.direction}
                       </span>
                     </td>
-
                     <td>
                       <span
                         className={`comptabilite-status ${
@@ -906,7 +982,6 @@ function Comptabilite() {
                         {transaction.status}
                       </span>
                     </td>
-
                     <td>
                       <button
                         className="comptabilite-view-button"
@@ -991,12 +1066,8 @@ function Comptabilite() {
                       }
                       disabled={saving}
                     >
-                      <option value="Sortie">
-                        Vers l'entreprise (sortie)
-                      </option>
-                      <option value="Entrée">
-                        Reçu de l'entreprise (entrée)
-                      </option>
+                      <option value="Sortie">Vers l'entreprise (sortie)</option>
+                      <option value="Entrée">Reçu de l'entreprise (entrée)</option>
                     </select>
                   </div>
                 )}
@@ -1029,16 +1100,13 @@ function Comptabilite() {
                       <div className="comptabilite-purchase-summary">
                         <div>
                           <span>Montant total commandé</span>
-                          <strong>
-                            {formatAmount(selectedPurchase.totalCost)}
-                          </strong>
+                          <strong>{formatAmount(selectedPurchase.totalCost)}</strong>
                         </div>
+
                         <div>
-                        <span>Frais de transport</span>
-                        <strong>
-                          {formatAmount(selectedPurchase.transportCost)}
-                        </strong>
-                      </div>
+                          <span>Frais de transport</span>
+                          <strong>{formatAmount(selectedPurchase.transportCost)}</strong>
+                        </div>
 
                         <div>
                           <span>Déjà payé</span>
@@ -1062,7 +1130,7 @@ function Comptabilite() {
                         </div>
 
                         <div className="available">
-                          <span>Disponible pour un nouveau paiement</span>
+                          <span>Disponible pour cet approvisionnement</span>
                           <strong>
                             {formatAmount(selectedPurchase.availableAmount)}
                           </strong>
@@ -1192,6 +1260,20 @@ function Comptabilite() {
                     </span>
                   </div>
                 )}
+
+                {cashPosition && form.direction === "Sortie" &&
+                  form.category !== "Paiement fournisseur" && (
+                    <div className="comptabilite-confirm-info">
+                      <ShieldCheck size={15} />
+                      <span>
+                        Disponible Vary Hikari :{" "}
+                        <strong>
+                          {formatAmount(cashPosition.vary_hikari_available)}
+                        </strong>
+                        . La réserve fournisseur est protégée automatiquement.
+                      </span>
+                    </div>
+                  )}
 
                 <div className="comptabilite-field">
                   <label>Notes (facultatif)</label>
@@ -1355,9 +1437,7 @@ function Comptabilite() {
               {isAdmin && selectedTransaction.status === "En attente" && (
                 <button
                   className="comptabilite-submit-button"
-                  onClick={() =>
-                    confirmTransaction(selectedTransaction.id)
-                  }
+                  onClick={() => confirmTransaction(selectedTransaction.id)}
                   disabled={saving}
                 >
                   <CheckCircle2 size={15} />
