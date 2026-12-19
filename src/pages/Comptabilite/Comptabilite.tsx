@@ -68,12 +68,10 @@ interface AccountingCashPosition {
   sold_goods_reserve: number;
   unpaid_transport: number;
   unsold_stock_debt: number;
-
   accountant_cash_balance: number;
   accountant_sold_goods_reserve: number;
   accountant_supplier_reserve: number;
   accountant_available: number;
-
   company_cash_balance: number;
   company_sold_goods_reserve: number;
   company_supplier_reserve: number;
@@ -194,10 +192,43 @@ function Comptabilite() {
     (purchase) => purchase.id === form.supplierPurchaseId
   );
 
+  // Trésorerie réellement détenue dans la caisse sélectionnée.
+  // const selectedCashBalance =
+  //   form.cashHolder === "company"
+  //     ? cashPosition?.company_cash_balance ?? 0
+  //     : cashPosition?.accountant_cash_balance ?? 0;
+
+  // Réserve fournisseur réellement affectée à cette caisse.
+  const selectedCashSupplierReserve =
+    form.cashHolder === "company"
+      ? cashPosition?.company_supplier_reserve ?? 0
+      : cashPosition?.accountant_supplier_reserve ?? 0;
+
+  // Argent disponible pour les dépenses ordinaires,
+  // après protection de la réserve fournisseur.
   const selectedCashAvailable =
     form.cashHolder === "company"
       ? cashPosition?.company_available ?? 0
       : cashPosition?.accountant_available ?? 0;
+
+  // Paiements fournisseurs déjà enregistrés en attente
+  // dans la caisse sélectionnée.
+  const selectedPendingSupplierPayments = transactions
+    .filter(
+      (transaction) =>
+        transaction.category === "Paiement fournisseur" &&
+        transaction.direction === "Sortie" &&
+        transaction.status === "En attente" &&
+        transaction.cashHolder === form.cashHolder
+    )
+    .reduce((total, transaction) => total + transaction.amount, 0);
+
+  // Capacité de paiement fournisseur :
+  // réserve fournisseur moins les paiements déjà en attente.
+  const selectedSupplierPaymentCapacity = Math.max(
+    0,
+    selectedCashSupplierReserve - selectedPendingSupplierPayments
+  );
 
   const loadData = async () => {
     setLoading(true);
@@ -227,13 +258,9 @@ function Comptabilite() {
           .neq("status", "cancelled")
           .order("created_at", { ascending: false }),
 
-        supabase
-          .from("customers")
-          .select("id, name"),
+        supabase.from("customers").select("id, name"),
 
-        supabase
-          .from("suppliers")
-          .select("id, name"),
+        supabase.from("suppliers").select("id, name"),
 
         supabase
           .from("supplier_purchase_items")
@@ -453,8 +480,6 @@ function Comptabilite() {
     loadData();
   }, [role]);
 
-  // Même calcul que la vue SQL pour la trésorerie du comptable.
-  // Les anciennes opérations de catégorie "other" sont exclues.
   const balance = useMemo(() => {
     return transactions.reduce((total, transaction) => {
       if (
@@ -478,6 +503,7 @@ function Comptabilite() {
       .filter(
         (transaction) =>
           transaction.status === "Confirmé" &&
+          transaction.cashHolder === "accountant" &&
           transaction.direction === "Entrée" &&
           transaction.date.slice(0, 7) === month
       )
@@ -491,6 +517,7 @@ function Comptabilite() {
       .filter(
         (transaction) =>
           transaction.status === "Confirmé" &&
+          transaction.cashHolder === "accountant" &&
           transaction.direction === "Sortie" &&
           transaction.date.slice(0, 7) === month
       )
@@ -499,7 +526,11 @@ function Comptabilite() {
 
   const pendingAmount = useMemo(() => {
     return transactions
-      .filter((transaction) => transaction.status === "En attente")
+      .filter(
+        (transaction) =>
+          transaction.status === "En attente" &&
+          transaction.cashHolder === "accountant"
+      )
       .reduce((total, transaction) => total + transaction.amount, 0);
   }, [transactions]);
 
@@ -535,7 +566,6 @@ function Comptabilite() {
       party: "",
       supplierPurchaseId: "",
       amount: "",
-      cashHolder: "accountant",
     }));
   };
 
@@ -574,7 +604,6 @@ function Comptabilite() {
       supplierPurchaseId: purchaseId,
       party: purchase?.supplierName || "",
       amount: "",
-      cashHolder: "accountant",
     }));
   };
 
@@ -637,10 +666,24 @@ function Comptabilite() {
         );
         return;
       }
+
+      // Le paiement fournisseur est limité par la réserve fournisseur
+      // de la caisse sélectionnée, et non par le disponible ordinaire.
+      if (
+        status === "confirmed" &&
+        cashPosition &&
+        amount > selectedSupplierPaymentCapacity
+      ) {
+        setNotification(
+          `Montant supérieur à la réserve fournisseur mobilisable dans cette caisse : ${formatAmount(
+            selectedSupplierPaymentCapacity
+          )}.`
+        );
+        return;
+      }
     }
 
-    // Protection de la trésorerie sélectionnée.
-    // Les paiements fournisseur sont gérés séparément par leur approvisionnement.
+    // Les dépenses ordinaires ne peuvent pas utiliser la réserve fournisseur.
     if (
       form.category !== "Paiement fournisseur" &&
       form.direction === "Sortie" &&
@@ -673,6 +716,7 @@ function Comptabilite() {
           p_payment_method: form.paymentMethod,
           p_notes: form.notes.trim() || null,
           p_status: status,
+          p_cash_holder: form.cashHolder,
         });
 
         if (error) throw error;
@@ -736,24 +780,57 @@ function Comptabilite() {
       return;
     }
 
-    // Vérification du disponible avant de confirmer une sortie.
     if (
       transaction.direction === "Sortie" &&
-      transaction.category !== "Paiement fournisseur" &&
       cashPosition
     ) {
-      const available =
-        transaction.cashHolder === "company"
-          ? cashPosition.company_available
-          : cashPosition.accountant_available;
+      if (transaction.category === "Paiement fournisseur") {
+        // On récupère la réserve fournisseur de la caisse concernée.
+        const supplierReserve =
+          transaction.cashHolder === "company"
+            ? cashPosition.company_supplier_reserve
+            : cashPosition.accountant_supplier_reserve;
 
-      if (transaction.amount > available) {
-        setNotification(
-          `Confirmation impossible. Disponible dans cette trésorerie : ${formatAmount(
-            available
-          )}.`
+        // On retire les autres paiements fournisseurs en attente,
+        // mais pas celui que l'on est en train de confirmer.
+        const otherPendingSupplierPayments = transactions
+          .filter(
+            (item) =>
+              item.id !== transaction.id &&
+              item.category === "Paiement fournisseur" &&
+              item.direction === "Sortie" &&
+              item.status === "En attente" &&
+              item.cashHolder === transaction.cashHolder
+          )
+          .reduce((total, item) => total + item.amount, 0);
+
+        const supplierCapacity = Math.max(
+          0,
+          supplierReserve - otherPendingSupplierPayments
         );
-        return;
+
+        if (transaction.amount > supplierCapacity) {
+          setNotification(
+            `Confirmation impossible. Réserve fournisseur mobilisable dans cette caisse : ${formatAmount(
+              supplierCapacity
+            )}.`
+          );
+          return;
+        }
+      } else {
+        const available =
+          transaction.cashHolder === "company"
+            ? cashPosition.company_available
+            : cashPosition.accountant_available;
+
+        if (transaction.amount > available) {
+          setNotification(
+            `Confirmation impossible. Disponible dans cette trésorerie : ${formatAmount(
+              available
+            )}. La réserve fournisseur est protégée.`
+          );
+          return;
+        }
       }
     }
 
@@ -845,7 +922,6 @@ function Comptabilite() {
         </div>
       </div>
 
-      {/* Répartition des deux trésoreries */}
       {canSeeCashAllocation && (
         <section className="comptabilite-allocation">
           <div className="comptabilite-allocation-header">
@@ -856,7 +932,6 @@ function Comptabilite() {
           </div>
 
           <div className="comptabilite-allocation-grid">
-            {/* Trésorerie du comptable */}
             <div className="comptabilite-allocation-card supplier">
               <div className="comptabilite-allocation-label">
                 <span>Trésorerie du comptable</span>
@@ -914,7 +989,6 @@ function Comptabilite() {
               </div>
             </div>
 
-            {/* Trésorerie Vary Hikari */}
             <div className="comptabilite-allocation-card available">
               <div className="comptabilite-allocation-label">
                 <span>Trésorerie Vary Hikari</span>
@@ -969,7 +1043,6 @@ function Comptabilite() {
             </div>
           </div>
 
-          {/* Situation globale */}
           <div className="comptabilite-allocation-details">
             <div>
               <div className="comptabilite-allocation-detail-label">
@@ -1049,7 +1122,6 @@ function Comptabilite() {
         </section>
       )}
 
-      {/* Statistiques */}
       <div className="comptabilite-stats">
         <div className="comptabilite-stat-card">
           <div className="comptabilite-stat-icon income">
@@ -1082,7 +1154,6 @@ function Comptabilite() {
         </div>
       </div>
 
-      {/* Opérations en attente */}
       {transactions.some(
         (transaction) => transaction.status === "En attente"
       ) && (
@@ -1105,7 +1176,10 @@ function Comptabilite() {
                   <div className="comptabilite-pending-info">
                     <strong>{transaction.party}</strong>
                     <span>
-                      {transaction.category} · {transaction.direction}
+                      {transaction.category} · {transaction.direction} ·{" "}
+                      {transaction.cashHolder === "company"
+                        ? "Caisse Vary Hikari"
+                        : "Caisse comptable"}
                     </span>
                   </div>
 
@@ -1122,7 +1196,6 @@ function Comptabilite() {
         </section>
       )}
 
-      {/* Historique */}
       <section className="comptabilite-history">
         <div className="comptabilite-history-header">
           <div>
@@ -1248,7 +1321,6 @@ function Comptabilite() {
         </div>
       </section>
 
-      {/* Formulaire d'ajout */}
       {showForm && isAdmin && (
         <div
           className="comptabilite-overlay"
@@ -1293,28 +1365,46 @@ function Comptabilite() {
                   </select>
                 </div>
 
-                {form.category !== "Paiement fournisseur" && (
-                  <div className="comptabilite-field">
-                    <label>Trésorerie concernée</label>
-                    <select
-                      value={form.cashHolder}
-                      onChange={(event) =>
-                        setForm({
-                          ...form,
-                          cashHolder: event.target.value as CashHolder,
-                        })
-                      }
-                      disabled={saving}
-                    >
-                      <option value="accountant">
-                        Trésorerie du comptable
-                      </option>
-                      <option value="company">
-                        Trésorerie Vary Hikari
-                      </option>
-                    </select>
-                  </div>
-                )}
+                <div className="comptabilite-field">
+                  <label>Caisse utilisée pour cette opération</label>
+                  <select
+                    value={form.cashHolder}
+                    onChange={(event) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        cashHolder: event.target.value as CashHolder,
+                      }))
+                    }
+                    disabled={saving}
+                  >
+                    <option value="accountant">
+                      Trésorerie du comptable
+                    </option>
+                    <option value="company">
+                      Trésorerie Vary Hikari
+                    </option>
+                  </select>
+
+                  {cashPosition && form.direction === "Sortie" && (
+                    <span className="comptabilite-field-hint">
+                      {form.category === "Paiement fournisseur" ? (
+                        <>
+                          Réserve fournisseur mobilisable :{" "}
+                          <strong>
+                            {formatAmount(selectedSupplierPaymentCapacity)}
+                          </strong>
+                        </>
+                      ) : (
+                        <>
+                          Disponible hors réserve fournisseur :{" "}
+                          <strong>
+                            {formatAmount(selectedCashAvailable)}
+                          </strong>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
 
                 {form.category === "Transfert" && (
                   <div className="comptabilite-field">
@@ -1447,7 +1537,10 @@ function Comptabilite() {
                       step="any"
                       max={
                         form.category === "Paiement fournisseur"
-                          ? selectedPurchase?.availableAmount
+                          ? Math.min(
+                              selectedPurchase?.availableAmount ?? 0,
+                              selectedSupplierPaymentCapacity
+                            )
                           : undefined
                       }
                       placeholder="Ex : 150000"
@@ -1460,7 +1553,8 @@ function Comptabilite() {
                         saving ||
                         (form.category === "Paiement fournisseur" &&
                           (!selectedPurchase ||
-                            selectedPurchase.availableAmount <= 0))
+                            selectedPurchase.availableAmount <= 0 ||
+                            selectedSupplierPaymentCapacity <= 0))
                       }
                     />
                   </div>
@@ -1518,8 +1612,9 @@ function Comptabilite() {
                     </select>
 
                     <span className="comptabilite-field-hint">
-                      Un paiement en attente réserve le montant, mais ne
-                      diminue pas le solde comptable.
+                      Un paiement en attente réserve le montant sur la réserve
+                      fournisseur, mais ne diminue pas le solde de la caisse
+                      avant confirmation.
                     </span>
                   </div>
                 )}
@@ -1540,14 +1635,31 @@ function Comptabilite() {
                     <div className="comptabilite-confirm-info">
                       <ShieldCheck size={15} />
                       <span>
-                        Disponible dans cette trésorerie :{" "}
+                        Disponible hors réserve fournisseur dans cette
+                        trésorerie :{" "}
                         <strong>
                           {formatAmount(selectedCashAvailable)}
                         </strong>
-                        . La réserve fournisseur est protégée.
+                        . La réserve fournisseur est protégée contre les
+                        dépenses ordinaires.
                       </span>
                     </div>
                   )}
+
+                {form.category === "Paiement fournisseur" && cashPosition && (
+                  <div className="comptabilite-confirm-info">
+                    <Package size={15} />
+                    <span>
+                      Ce paiement utilise la réserve fournisseur de cette
+                      caisse. Réserve mobilisable après les paiements en
+                      attente :{" "}
+                      <strong>
+                        {formatAmount(selectedSupplierPaymentCapacity)}
+                      </strong>
+                      .
+                    </span>
+                  </div>
+                )}
 
                 <div className="comptabilite-field">
                   <label>Notes (facultatif)</label>
@@ -1580,7 +1692,8 @@ function Comptabilite() {
                     saving ||
                     (form.category === "Paiement fournisseur" &&
                       (!selectedPurchase ||
-                        selectedPurchase.availableAmount <= 0))
+                        selectedPurchase.availableAmount <= 0 ||
+                        selectedSupplierPaymentCapacity <= 0))
                   }
                 >
                   {saving ? "Enregistrement..." : "Enregistrer"}
@@ -1591,7 +1704,6 @@ function Comptabilite() {
         </div>
       )}
 
-      {/* Détails d'une opération */}
       {selectedTransaction && (
         <div
           className="comptabilite-overlay"
