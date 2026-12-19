@@ -8,12 +8,12 @@ import {
   Plus,
   Search,
   Eye,
-  CheckCircle2,
   X,
   Receipt,
   ShieldCheck,
   Package,
   Truck,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
@@ -28,12 +28,14 @@ type Category =
 
 type Direction = "Entrée" | "Sortie";
 type Status = "Confirmé" | "En attente";
+type CashHolder = "accountant" | "company";
 
 interface Transaction {
   id: string;
   reference: string;
   date: string;
   category: Category;
+  categoryCode: string;
   direction: Direction;
   party: string;
   amount: number;
@@ -42,6 +44,7 @@ interface Transaction {
   notes: string;
   orderId: string | null;
   supplierPurchaseId: string | null;
+  cashHolder: CashHolder;
 }
 
 interface SupplierPurchase {
@@ -65,6 +68,16 @@ interface AccountingCashPosition {
   sold_goods_reserve: number;
   unpaid_transport: number;
   unsold_stock_debt: number;
+
+  accountant_cash_balance: number;
+  accountant_sold_goods_reserve: number;
+  accountant_supplier_reserve: number;
+  accountant_available: number;
+
+  company_cash_balance: number;
+  company_sold_goods_reserve: number;
+  company_supplier_reserve: number;
+  company_available: number;
 }
 
 interface OrderInfo {
@@ -145,7 +158,6 @@ const getStatusLabel = (status: string): Status =>
 function Comptabilite() {
   const { isAdmin, role } = useAuth();
 
-  // Le comptable ne doit pas accéder à la répartition de trésorerie.
   const canSeeCashAllocation = role !== "accountant";
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -175,11 +187,17 @@ function Comptabilite() {
     status: "Confirmé" as Status,
     notes: "",
     supplierPurchaseId: "",
+    cashHolder: "accountant" as CashHolder,
   });
 
   const selectedPurchase = supplierPurchases.find(
     (purchase) => purchase.id === form.supplierPurchaseId
   );
+
+  const selectedCashAvailable =
+    form.cashHolder === "company"
+      ? cashPosition?.company_available ?? 0
+      : cashPosition?.accountant_available ?? 0;
 
   const loadData = async () => {
     setLoading(true);
@@ -236,7 +254,6 @@ function Comptabilite() {
       const suppliers = (suppliersResult.data ?? []) as SupplierInfo[];
       const purchaseItems = purchaseItemsResult.data ?? [];
 
-      // Seuls les rôles autorisés chargent les données de répartition.
       if (canSeeCashAllocation) {
         const { data, error } = await supabase
           .from("accounting_cash_position")
@@ -255,13 +272,33 @@ function Comptabilite() {
                 vary_hikari_available: Number(
                   position.vary_hikari_available || 0
                 ),
-                sold_goods_reserve: Number(
-                  position.sold_goods_reserve || 0
-                ),
+                sold_goods_reserve: Number(position.sold_goods_reserve || 0),
                 unpaid_transport: Number(position.unpaid_transport || 0),
-                unsold_stock_debt: Number(
-                  position.unsold_stock_debt || 0
+                unsold_stock_debt: Number(position.unsold_stock_debt || 0),
+
+                accountant_cash_balance: Number(
+                  position.accountant_cash_balance || 0
                 ),
+                accountant_sold_goods_reserve: Number(
+                  position.accountant_sold_goods_reserve || 0
+                ),
+                accountant_supplier_reserve: Number(
+                  position.accountant_supplier_reserve || 0
+                ),
+                accountant_available: Number(
+                  position.accountant_available || 0
+                ),
+
+                company_cash_balance: Number(
+                  position.company_cash_balance || 0
+                ),
+                company_sold_goods_reserve: Number(
+                  position.company_sold_goods_reserve || 0
+                ),
+                company_supplier_reserve: Number(
+                  position.company_supplier_reserve || 0
+                ),
+                company_available: Number(position.company_available || 0),
               }
             : null
         );
@@ -322,77 +359,86 @@ function Comptabilite() {
         }
       });
 
-      const formattedPurchases: SupplierPurchase[] = purchases.map((purchase) => {
-        const productTotal = purchaseTotalMap.get(purchase.id) || 0;
-        const transportCost = Number(purchase.transport_cost || 0);
-        const totalCost = productTotal + transportCost;
+      const formattedPurchases: SupplierPurchase[] = purchases.map(
+        (purchase) => {
+          const productTotal = purchaseTotalMap.get(purchase.id) || 0;
+          const transportCost = Number(purchase.transport_cost || 0);
+          const totalCost = productTotal + transportCost;
 
-        const paidAmount = purchasePaidMap.get(purchase.id) || 0;
-        const pendingAmount = purchasePendingMap.get(purchase.id) || 0;
+          const paidAmount = purchasePaidMap.get(purchase.id) || 0;
+          const pendingAmount = purchasePendingMap.get(purchase.id) || 0;
 
-        return {
-          id: purchase.id,
-          reference: purchase.reference,
-          supplierId: purchase.supplier_id,
-          supplierName:
-            supplierMap.get(purchase.supplier_id) || "Fournisseur inconnu",
-          status: purchase.status,
-          totalCost,
-          transportCost,
-          paidAmount,
-          pendingAmount,
-          remainingAmount: Math.max(0, totalCost - paidAmount),
-          availableAmount: Math.max(
-            0,
-            totalCost - paidAmount - pendingAmount
-          ),
-        };
-      });
+          return {
+            id: purchase.id,
+            reference: purchase.reference,
+            supplierId: purchase.supplier_id,
+            supplierName:
+              supplierMap.get(purchase.supplier_id) || "Fournisseur inconnu",
+            status: purchase.status,
+            totalCost,
+            transportCost,
+            paidAmount,
+            pendingAmount,
+            remainingAmount: Math.max(0, totalCost - paidAmount),
+            availableAmount: Math.max(
+              0,
+              totalCost - paidAmount - pendingAmount
+            ),
+          };
+        }
+      );
 
       setSupplierPurchases(formattedPurchases);
 
-      const formattedTransactions: Transaction[] = transactionsData.map((row) => {
-        const order = row.order_id
-          ? orderMap.get(row.order_id)
-          : undefined;
+      const formattedTransactions: Transaction[] = transactionsData.map(
+        (row) => {
+          const order = row.order_id
+            ? orderMap.get(row.order_id)
+            : undefined;
 
-        const purchase = row.supplier_purchase_id
-          ? purchaseMap.get(row.supplier_purchase_id)
-          : undefined;
+          const purchase = row.supplier_purchase_id
+            ? purchaseMap.get(row.supplier_purchase_id)
+            : undefined;
 
-        const customerName = order?.customer_id
-          ? customerMap.get(order.customer_id)
-          : undefined;
+          const customerName = order?.customer_id
+            ? customerMap.get(order.customer_id)
+            : undefined;
 
-        const supplierName = purchase
-          ? supplierMap.get(purchase.supplier_id)
-          : undefined;
+          const supplierName = purchase
+            ? supplierMap.get(purchase.supplier_id)
+            : undefined;
 
-        let party = row.party || "";
+          let party = row.party || "";
 
-        if (!party && customerName) party = customerName;
-        if (!party && supplierName) party = supplierName;
-        if (!party && order?.reference) party = `Commande ${order.reference}`;
-        if (!party && purchase?.reference) {
-          party = `Approvisionnement ${purchase.reference}`;
+          if (!party && customerName) party = customerName;
+          if (!party && supplierName) party = supplierName;
+          if (!party && order?.reference) {
+            party = `Commande ${order.reference}`;
+          }
+          if (!party && purchase?.reference) {
+            party = `Approvisionnement ${purchase.reference}`;
+          }
+          if (!party) party = row.description || "—";
+
+          return {
+            id: row.id,
+            reference: `TR-${row.id.slice(0, 8).toUpperCase()}`,
+            date: row.transaction_date,
+            category: getCategoryLabel(row.category),
+            categoryCode: row.category,
+            direction: getDirectionLabel(row.direction),
+            party,
+            amount: Number(row.amount),
+            paymentMethod: row.payment_method || "—",
+            status: getStatusLabel(row.status),
+            notes: row.notes || row.description || "",
+            orderId: row.order_id,
+            supplierPurchaseId: row.supplier_purchase_id,
+            cashHolder:
+              row.cash_holder === "company" ? "company" : "accountant",
+          };
         }
-        if (!party) party = row.description || "—";
-
-        return {
-          id: row.id,
-          reference: `TR-${row.id.slice(0, 8).toUpperCase()}`,
-          date: row.transaction_date,
-          category: getCategoryLabel(row.category),
-          direction: getDirectionLabel(row.direction),
-          party,
-          amount: Number(row.amount),
-          paymentMethod: row.payment_method || "—",
-          status: getStatusLabel(row.status),
-          notes: row.notes || row.description || "",
-          orderId: row.order_id,
-          supplierPurchaseId: row.supplier_purchase_id,
-        };
-      });
+      );
 
       setTransactions(formattedTransactions);
     } catch (error) {
@@ -407,9 +453,17 @@ function Comptabilite() {
     loadData();
   }, [role]);
 
+  // Même calcul que la vue SQL pour la trésorerie du comptable.
+  // Les anciennes opérations de catégorie "other" sont exclues.
   const balance = useMemo(() => {
     return transactions.reduce((total, transaction) => {
-      if (transaction.status !== "Confirmé") return total;
+      if (
+        transaction.status !== "Confirmé" ||
+        transaction.cashHolder !== "accountant" ||
+        transaction.categoryCode === "other"
+      ) {
+        return total;
+      }
 
       return transaction.direction === "Entrée"
         ? total + transaction.amount
@@ -481,6 +535,7 @@ function Comptabilite() {
       party: "",
       supplierPurchaseId: "",
       amount: "",
+      cashHolder: "accountant",
     }));
   };
 
@@ -505,6 +560,7 @@ function Comptabilite() {
       status: "Confirmé",
       notes: "",
       supplierPurchaseId: "",
+      cashHolder: "accountant",
     });
   };
 
@@ -518,6 +574,7 @@ function Comptabilite() {
       supplierPurchaseId: purchaseId,
       party: purchase?.supplierName || "",
       amount: "",
+      cashHolder: "accountant",
     }));
   };
 
@@ -582,6 +639,23 @@ function Comptabilite() {
       }
     }
 
+    // Protection de la trésorerie sélectionnée.
+    // Les paiements fournisseur sont gérés séparément par leur approvisionnement.
+    if (
+      form.category !== "Paiement fournisseur" &&
+      form.direction === "Sortie" &&
+      status === "confirmed" &&
+      cashPosition &&
+      amount > selectedCashAvailable
+    ) {
+      setNotification(
+        `Montant supérieur au disponible de cette trésorerie : ${formatAmount(
+          selectedCashAvailable
+        )}. La réserve fournisseur est protégée.`
+      );
+      return;
+    }
+
     const party =
       form.category === "Paiement fournisseur"
         ? purchase?.supplierName || ""
@@ -617,6 +691,7 @@ function Comptabilite() {
             payment_method: form.paymentMethod,
             notes: form.notes.trim() || null,
             description: form.notes.trim() || null,
+            cash_holder: form.cashHolder,
           });
 
         if (error) throw error;
@@ -659,6 +734,27 @@ function Comptabilite() {
     if (transaction.status !== "En attente") {
       setNotification("Cette opération n'est plus en attente.");
       return;
+    }
+
+    // Vérification du disponible avant de confirmer une sortie.
+    if (
+      transaction.direction === "Sortie" &&
+      transaction.category !== "Paiement fournisseur" &&
+      cashPosition
+    ) {
+      const available =
+        transaction.cashHolder === "company"
+          ? cashPosition.company_available
+          : cashPosition.accountant_available;
+
+      if (transaction.amount > available) {
+        setNotification(
+          `Confirmation impossible. Disponible dans cette trésorerie : ${formatAmount(
+            available
+          )}.`
+        );
+        return;
+      }
     }
 
     setSaving(true);
@@ -704,14 +800,15 @@ function Comptabilite() {
     }
   };
 
-  const displayedBalance = cashPosition?.cash_balance ?? balance;
+  const displayedBalance =
+    cashPosition?.accountant_cash_balance ?? balance;
 
   return (
     <div className="comptabilite-page">
       <div className="comptabilite-header">
         <div>
           <h2>Comptabilité</h2>
-          <p>Suivez les mouvements d'argent du comptable.</p>
+          <p>Suivez les mouvements d'argent du comptable et de l'entreprise.</p>
         </div>
 
         {isAdmin && (
@@ -736,7 +833,7 @@ function Comptabilite() {
 
       <div className="comptabilite-balance">
         <div className="comptabilite-balance-info">
-          <span>Trésorerie totale du comptable</span>
+          <span>Trésorerie du comptable</span>
           <h3>
             {loading ? "Chargement..." : formatAmount(displayedBalance)}
           </h3>
@@ -748,49 +845,172 @@ function Comptabilite() {
         </div>
       </div>
 
-      {/* Répartition de la trésorerie : masquée pour le comptable */}
+      {/* Répartition des deux trésoreries */}
       {canSeeCashAllocation && (
         <section className="comptabilite-allocation">
           <div className="comptabilite-allocation-header">
             <div>
-              <h3>Répartition de la trésorerie</h3>
+              <h3>Répartition des trésoreries</h3>
             </div>
             <span>Calculée automatiquement</span>
           </div>
 
           <div className="comptabilite-allocation-grid">
+            {/* Trésorerie du comptable */}
             <div className="comptabilite-allocation-card supplier">
               <div className="comptabilite-allocation-label">
-                <span>Réserve fournisseur</span>
+                <span>Trésorerie du comptable</span>
                 <Wallet size={16} />
+              </div>
+
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.accountant_cash_balance)}
+              </strong>
+
+              <p>Argent actuellement détenu par le comptable.</p>
+
+              <div className="comptabilite-allocation-details">
+                <div>
+                  <div className="comptabilite-allocation-detail-label">
+                    <Package size={14} />
+                    <span>Réserve fournisseur</span>
+                  </div>
+                  <strong>
+                    {loading || !cashPosition
+                      ? "..."
+                      : formatAmount(
+                          cashPosition.accountant_supplier_reserve
+                        )}
+                  </strong>
+                </div>
+
+                <div>
+                  <div className="comptabilite-allocation-detail-label">
+                    <TrendingUp size={14} />
+                    <span>Disponible comptable</span>
+                  </div>
+                  <strong>
+                    {loading || !cashPosition
+                      ? "..."
+                      : formatAmount(cashPosition.accountant_available)}
+                  </strong>
+                </div>
+
+                <div>
+                  <div className="comptabilite-allocation-detail-label">
+                    <Package size={14} />
+                    <span>Réserve sur riz vendu</span>
+                  </div>
+                  <strong>
+                    {loading || !cashPosition
+                      ? "..."
+                      : formatAmount(
+                          cashPosition.accountant_sold_goods_reserve
+                        )}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            {/* Trésorerie Vary Hikari */}
+            <div className="comptabilite-allocation-card available">
+              <div className="comptabilite-allocation-label">
+                <span>Trésorerie Vary Hikari</span>
+                <TrendingUp size={16} />
+              </div>
+
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.company_cash_balance)}
+              </strong>
+
+              <p>Argent directement détenu par l'entreprise.</p>
+
+              <div className="comptabilite-allocation-details">
+                <div>
+                  <div className="comptabilite-allocation-detail-label">
+                    <Package size={14} />
+                    <span>Réserve fournisseur</span>
+                  </div>
+                  <strong>
+                    {loading || !cashPosition
+                      ? "..."
+                      : formatAmount(cashPosition.company_supplier_reserve)}
+                  </strong>
+                </div>
+
+                <div>
+                  <div className="comptabilite-allocation-detail-label">
+                    <TrendingUp size={14} />
+                    <span>Disponible entreprise</span>
+                  </div>
+                  <strong>
+                    {loading || !cashPosition
+                      ? "..."
+                      : formatAmount(cashPosition.company_available)}
+                  </strong>
+                </div>
+
+                <div>
+                  <div className="comptabilite-allocation-detail-label">
+                    <Package size={14} />
+                    <span>Réserve sur riz vendu</span>
+                  </div>
+                  <strong>
+                    {loading || !cashPosition
+                      ? "..."
+                      : formatAmount(cashPosition.company_sold_goods_reserve)}
+                  </strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Situation globale */}
+          <div className="comptabilite-allocation-details">
+            <div>
+              <div className="comptabilite-allocation-detail-label">
+                <Wallet size={14} />
+                <span>Trésorerie globale</span>
+              </div>
+              <strong>
+                {loading || !cashPosition
+                  ? "..."
+                  : formatAmount(cashPosition.cash_balance)}
+              </strong>
+            </div>
+
+            <div>
+              <div className="comptabilite-allocation-detail-label">
+                <Package size={14} />
+                <span>Réserve fournisseur globale</span>
               </div>
               <strong>
                 {loading || !cashPosition
                   ? "..."
                   : formatAmount(cashPosition.supplier_reserve)}
               </strong>
-              <p>Montant réservé pour les obligations fournisseur.</p>
             </div>
 
-            <div className="comptabilite-allocation-card available">
-              <div className="comptabilite-allocation-label">
-                <span>Disponible Vary Hikari</span>
-                <TrendingUp size={16} />
+            <div>
+              <div className="comptabilite-allocation-detail-label">
+                <TrendingUp size={14} />
+                <span>Disponible global</span>
               </div>
               <strong>
                 {loading || !cashPosition
                   ? "..."
                   : formatAmount(cashPosition.vary_hikari_available)}
               </strong>
-              <p>Disponible pour les dépenses et transferts ordinaires.</p>
             </div>
-          </div>
 
-          <div className="comptabilite-allocation-details">
             <div>
               <div className="comptabilite-allocation-detail-label">
                 <Package size={14} />
-                <span>Réserve sur le riz déjà vendu</span>
+                <span>Réserve sur riz vendu</span>
               </div>
               <strong>
                 {loading || !cashPosition
@@ -821,7 +1041,9 @@ function Comptabilite() {
                   ? "..."
                   : formatAmount(cashPosition.unsold_stock_debt)}
               </strong>
-              <p>Dette suivie séparément, non incluse dans la réserve actuelle.</p>
+              <p>
+                Dette suivie séparément, non incluse dans la réserve actuelle.
+              </p>
             </div>
           </div>
         </section>
@@ -1071,6 +1293,29 @@ function Comptabilite() {
                   </select>
                 </div>
 
+                {form.category !== "Paiement fournisseur" && (
+                  <div className="comptabilite-field">
+                    <label>Trésorerie concernée</label>
+                    <select
+                      value={form.cashHolder}
+                      onChange={(event) =>
+                        setForm({
+                          ...form,
+                          cashHolder: event.target.value as CashHolder,
+                        })
+                      }
+                      disabled={saving}
+                    >
+                      <option value="accountant">
+                        Trésorerie du comptable
+                      </option>
+                      <option value="company">
+                        Trésorerie Vary Hikari
+                      </option>
+                    </select>
+                  </div>
+                )}
+
                 {form.category === "Transfert" && (
                   <div className="comptabilite-field">
                     <label>Sens du transfert</label>
@@ -1081,8 +1326,12 @@ function Comptabilite() {
                       }
                       disabled={saving}
                     >
-                      <option value="Sortie">Vers l'entreprise (sortie)</option>
-                      <option value="Entrée">Reçu de l'entreprise (entrée)</option>
+                      <option value="Sortie">
+                        Vers l'entreprise (sortie)
+                      </option>
+                      <option value="Entrée">
+                        Reçu de l'entreprise (entrée)
+                      </option>
                     </select>
                   </div>
                 )}
@@ -1115,12 +1364,16 @@ function Comptabilite() {
                       <div className="comptabilite-purchase-summary">
                         <div>
                           <span>Montant total commandé</span>
-                          <strong>{formatAmount(selectedPurchase.totalCost)}</strong>
+                          <strong>
+                            {formatAmount(selectedPurchase.totalCost)}
+                          </strong>
                         </div>
 
                         <div>
                           <span>Frais de transport</span>
-                          <strong>{formatAmount(selectedPurchase.transportCost)}</strong>
+                          <strong>
+                            {formatAmount(selectedPurchase.transportCost)}
+                          </strong>
                         </div>
 
                         <div>
@@ -1231,13 +1484,18 @@ function Comptabilite() {
                   <select
                     value={form.paymentMethod}
                     onChange={(event) =>
-                      setForm({ ...form, paymentMethod: event.target.value })
+                      setForm({
+                        ...form,
+                        paymentMethod: event.target.value,
+                      })
                     }
                     disabled={saving}
                   >
                     <option value="Espèces">Espèces</option>
                     <option value="Mobile Money">Mobile Money</option>
-                    <option value="Virement bancaire">Virement bancaire</option>
+                    <option value="Virement bancaire">
+                      Virement bancaire
+                    </option>
                     <option value="Chèque">Chèque</option>
                   </select>
                 </div>
@@ -1276,16 +1534,17 @@ function Comptabilite() {
                   </div>
                 )}
 
-                {cashPosition && form.direction === "Sortie" &&
+                {cashPosition &&
+                  form.direction === "Sortie" &&
                   form.category !== "Paiement fournisseur" && (
                     <div className="comptabilite-confirm-info">
                       <ShieldCheck size={15} />
                       <span>
-                        Disponible Vary Hikari :{" "}
+                        Disponible dans cette trésorerie :{" "}
                         <strong>
-                          {formatAmount(cashPosition.vary_hikari_available)}
+                          {formatAmount(selectedCashAvailable)}
                         </strong>
-                        . La réserve fournisseur est protégée automatiquement.
+                        . La réserve fournisseur est protégée.
                       </span>
                     </div>
                   )}
@@ -1383,6 +1642,15 @@ function Comptabilite() {
                 </div>
 
                 <div>
+                  <span>Trésorerie concernée</span>
+                  <strong>
+                    {selectedTransaction.cashHolder === "company"
+                      ? "Vary Hikari"
+                      : "Comptable"}
+                  </strong>
+                </div>
+
+                <div>
                   <span>
                     {selectedTransaction.direction === "Entrée"
                       ? "Origine"
@@ -1407,7 +1675,8 @@ function Comptabilite() {
                     <strong>
                       {supplierPurchases.find(
                         (purchase) =>
-                          purchase.id === selectedTransaction.supplierPurchaseId
+                          purchase.id ===
+                          selectedTransaction.supplierPurchaseId
                       )?.reference || "Approvisionnement associé"}
                     </strong>
                   </div>
