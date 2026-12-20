@@ -84,6 +84,7 @@ type PurchasePayment = {
   transactionDate: string;
   paymentMethod: string;
   notes: string;
+  allocationType?: "goods" | "transport" | "legacy";
 };
 
 type Purchase = {
@@ -102,6 +103,12 @@ type Purchase = {
   pendingAmount: number;
   remainingAmount: number;
   availableAmount: number;
+  goodsPaid: number;
+  transportPaid: number;
+  goodsPending: number;
+  transportPending: number;
+  goodsRemaining: number;
+  transportRemaining: number;
   payments: PurchasePayment[];
   items: PurchaseItem[];
 };
@@ -439,8 +446,7 @@ function Fournisseurs() {
       }
     }
 
-    // PAIEMENTS FOURNISSEURS
-
+    // PAIEMENTS HISTORIQUES (ANCIEN SYSTÈME)
     const { data: paymentData, error: paymentError } =
       await supabase
         .from("accounting_transactions")
@@ -452,15 +458,55 @@ function Fournisseurs() {
         .eq("direction", "outgoing");
 
     if (paymentError) {
-      console.error(
-        "Erreur chargement paiements fournisseurs :",
-        paymentError
-      );
-
+      console.error("Erreur paiements historiques :", paymentError);
       showNotification(
         "error",
-        "Les achats sont chargés, mais les paiements fournisseurs n'ont pas pu être récupérés."
+        "Les achats sont chargés, mais les anciens paiements n'ont pas pu être récupérés."
       );
+    }
+
+    // NOUVEAU SYSTÈME : une opération peut être répartie sur plusieurs achats.
+    const { data: allocationData, error: allocationError } = await supabase
+      .from("supplier_payment_allocations")
+      .select("id, payment_id, purchase_id, allocation_type, amount")
+      .in("purchase_id", purchaseIds);
+
+    if (allocationError) {
+      console.error("Erreur allocations paiements :", allocationError);
+      showNotification(
+        "error",
+        "Les allocations des nouveaux paiements n'ont pas pu être récupérées."
+      );
+    }
+
+    const paymentOperationIds = [
+      ...new Set((allocationData ?? []).map((allocation) => allocation.payment_id)),
+    ];
+
+    let operationData: {
+      id: string;
+      payment_date: string;
+      status: string;
+      payment_method: string | null;
+      notes: string | null;
+    }[] = [];
+
+    if (paymentOperationIds.length > 0) {
+      const { data, error } = await supabase
+        .from("supplier_payments")
+        .select("id, payment_date, status, payment_method, notes")
+        .in("id", paymentOperationIds)
+        .neq("status", "cancelled");
+
+      if (error) {
+        console.error("Erreur opérations paiements :", error);
+        showNotification(
+          "error",
+          "Les détails des nouveaux paiements fournisseurs n'ont pas pu être récupérés."
+        );
+      } else {
+        operationData = data ?? [];
+      }
     }
 
     // CONSTRUCTION DES ACHATS
@@ -514,13 +560,9 @@ function Fournisseurs() {
         const transportCost = Number(purchase.transport_cost ?? 0);
         const total = productTotal + transportCost;
 
-        // PAIEMENTS LIÉS À CET ACHAT UNIQUEMENT
-
-        const payments: PurchasePayment[] = (paymentData ?? [])
-          .filter(
-            (payment) =>
-              payment.supplier_purchase_id === purchase.id
-          )
+        // Paiements historiques : leur ancienne affectation est conservée.
+        const legacyPayments: PurchasePayment[] = (paymentData ?? [])
+          .filter((payment) => payment.supplier_purchase_id === purchase.id)
           .map((payment) => ({
             id: payment.id,
             amount: Number(payment.amount),
@@ -528,12 +570,33 @@ function Fournisseurs() {
             transactionDate: payment.transaction_date,
             paymentMethod: payment.payment_method ?? "Non précisé",
             notes: payment.notes ?? "",
-          }))
-          .sort(
-            (a, b) =>
-              new Date(b.transactionDate).getTime() -
-              new Date(a.transactionDate).getTime()
-          );
+            allocationType: "legacy",
+          }));
+
+        // Nouveaux paiements : seule la part affectée à cet achat est affichée.
+        const newPayments: PurchasePayment[] = (allocationData ?? [])
+          .filter((allocation) => allocation.purchase_id === purchase.id)
+          .flatMap((allocation) => {
+            const operation = operationData.find(
+              (payment) => payment.id === allocation.payment_id
+            );
+            if (!operation) return [];
+            return [{
+              id: `${allocation.id}`,
+              amount: Number(allocation.amount),
+              status: operation.status as "pending" | "confirmed",
+              transactionDate: operation.payment_date,
+              paymentMethod: operation.payment_method ?? "Non précisé",
+              notes: operation.notes ?? "",
+              allocationType: allocation.allocation_type as "goods" | "transport",
+            }];
+          });
+
+        const payments = [...legacyPayments, ...newPayments].sort(
+          (a, b) =>
+            new Date(b.transactionDate).getTime() -
+            new Date(a.transactionDate).getTime()
+        );
 
         const paidAmount = payments
           .filter((payment) => payment.status === "confirmed")
@@ -543,15 +606,32 @@ function Fournisseurs() {
           .filter((payment) => payment.status === "pending")
           .reduce((sum, payment) => sum + payment.amount, 0);
 
-        const remainingAmount = Math.max(
-          0,
-          total - paidAmount
-        );
+        // Les anciennes écritures n'avaient pas de ventilation détaillée.
+        // Elles sont imputées aux produits en premier, puis au transport,
+        // comme dans la vue comptable Supabase.
+        const legacyPaid = payments
+          .filter((payment) => payment.status === "confirmed" && payment.allocationType === "legacy")
+          .reduce((sum, payment) => sum + payment.amount, 0);
+        const newGoodsPaid = payments
+          .filter((payment) => payment.status === "confirmed" && payment.allocationType === "goods")
+          .reduce((sum, payment) => sum + payment.amount, 0);
+        const newTransportPaid = payments
+          .filter((payment) => payment.status === "confirmed" && payment.allocationType === "transport")
+          .reduce((sum, payment) => sum + payment.amount, 0);
+        const goodsPending = payments
+          .filter((payment) => payment.status === "pending" && (payment.allocationType === "goods" || payment.allocationType === "legacy"))
+          .reduce((sum, payment) => sum + payment.amount, 0);
+        const transportPending = payments
+          .filter((payment) => payment.status === "pending" && payment.allocationType === "transport")
+          .reduce((sum, payment) => sum + payment.amount, 0);
 
-        const availableAmount = Math.max(
-          0,
-          total - paidAmount - pendingAmount
-        );
+        const goodsPaid = Math.min(productTotal, legacyPaid) + newGoodsPaid;
+        const transportPaid = Math.max(0, legacyPaid - productTotal) + newTransportPaid;
+        const goodsRemaining = Math.max(0, productTotal - goodsPaid);
+        const transportRemaining = Math.max(0, transportCost - transportPaid);
+
+        const remainingAmount = Math.max(0, total - paidAmount);
+        const availableAmount = Math.max(0, total - paidAmount - pendingAmount);
 
         return {
           id: purchase.id,
@@ -569,6 +649,12 @@ function Fournisseurs() {
           pendingAmount,
           remainingAmount,
           availableAmount,
+          goodsPaid,
+          transportPaid,
+          goodsPending,
+          transportPending,
+          goodsRemaining,
+          transportRemaining,
           payments,
           items: purchaseItems,
         };
@@ -656,6 +742,8 @@ function Fournisseurs() {
     return activePurchases.reduce(
       (summary, purchase) => ({
         totalDebt: summary.totalDebt + purchase.total,
+        goodsDebt: summary.goodsDebt + purchase.productTotal,
+        transportDebt: summary.transportDebt + purchase.transportCost,
         paid: summary.paid + purchase.paidAmount,
         pending: summary.pending + purchase.pendingAmount,
         remaining: summary.remaining + purchase.remainingAmount,
@@ -663,6 +751,8 @@ function Fournisseurs() {
       }),
       {
         totalDebt: 0,
+        goodsDebt: 0,
+        transportDebt: 0,
         paid: 0,
         pending: 0,
         remaining: 0,
@@ -924,146 +1014,112 @@ function Fournisseurs() {
   const purchaseFormTotal =
     purchaseFormProductTotal + purchaseFormTransportCost;
 
-  const handleCreatePurchase = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault();
+ 
 
-    if (!isAdmin || savingPurchase) return;
+const handleCreatePurchase = async (
+  event: FormEvent<HTMLFormElement>
+) => {
+  event.preventDefault();
 
-    if (!purchaseForm.supplierId) {
-      showNotification("error", "Sélectionnez un fournisseur.");
-      return;
-    }
+  if (!isAdmin || savingPurchase) return;
 
-    if (!purchaseForm.purchaseDate) {
-      showNotification("error", "La date d'achat est obligatoire.");
-      return;
-    }
+  const transportCost = Number(purchaseForm.transportCost);
 
-    const transportCost = Number(purchaseForm.transportCost);
+  if (!purchaseForm.supplierId) {
+    showNotification(
+      "error",
+      "Veuillez sélectionner un fournisseur."
+    );
+    return;
+  }
 
-    if (
-      !Number.isFinite(transportCost) ||
-      transportCost < 0
-    ) {
-      showNotification(
-        "error",
-        "Le coût du transport doit être un montant positif ou nul."
+  if (
+    !Number.isFinite(transportCost) ||
+    transportCost < 0
+  ) {
+    showNotification(
+      "error",
+      "Les frais de transport sont invalides."
+    );
+    return;
+  }
+
+  if (!purchaseForm.purchaseDate) {
+    showNotification(
+      "error",
+      "Veuillez sélectionner la date de l'achat."
+    );
+    return;
+  }
+
+  const validItems = purchaseForm.items
+    .filter((item) => {
+      const quantity = Number(item.quantity);
+      const unitCost = Number(item.unitCost);
+
+      return (
+        item.productId !== "" &&
+        Number.isFinite(quantity) &&
+        quantity > 0 &&
+        Number.isFinite(unitCost) &&
+        unitCost >= 0
       );
-      return;
-    }
-
-    const validItems = purchaseForm.items.map((item) => ({
+    })
+    .map((item) => ({
       product_id: item.productId,
       quantity: Number(item.quantity),
       unit_cost: Number(item.unitCost),
     }));
 
-    if (
-      validItems.some(
-        (item) =>
-          !item.product_id ||
-          !Number.isFinite(item.quantity) ||
-          !Number.isFinite(item.unit_cost) ||
-          item.quantity <= 0 ||
-          item.unit_cost < 0
-      )
-    ) {
-      showNotification(
-        "error",
-        "Vérifiez les produits, les quantités et les coûts unitaires."
-      );
-      return;
-    }
+  if (validItems.length === 0) {
+    showNotification(
+      "error",
+      "Ajoutez au moins un produit avec une quantité et un coût valides."
+    );
+    return;
+  }
 
-    const productIds = validItems.map((item) => item.product_id);
+  setSavingPurchase(true);
 
-    if (new Set(productIds).size !== productIds.length) {
-      showNotification(
-        "error",
-        "Un même produit ne peut apparaître qu'une seule fois dans un achat. Regroupez les quantités sur une seule ligne."
-      );
-      return;
-    }
-
-    setSavingPurchase(true);
-
-    const { data, error } = await supabase.rpc(
+  try {
+    const { error: purchaseError } = await supabase.rpc(
       "create_supplier_purchase",
       {
         p_supplier_id: purchaseForm.supplierId,
         p_items: validItems,
         p_purchase_date: purchaseForm.purchaseDate,
         p_notes: purchaseForm.notes.trim() || null,
+        p_transport_cost: transportCost,
       }
     );
 
-    if (error) {
-      console.error("Erreur création achat :", error);
-
-      showNotification(
-        "error",
-        error.message || "Impossible de créer cet achat."
-      );
-
-      setSavingPurchase(false);
-      return;
+    if (purchaseError) {
+      throw purchaseError;
     }
-
-    const purchaseId =
-      typeof data === "string"
-        ? data
-        : data?.id ?? data?.purchase_id;
-
-    if (!purchaseId) {
-      console.error(
-        "La fonction create_supplier_purchase n'a pas retourné d'identifiant :",
-        data
-      );
-
-      showNotification(
-        "error",
-        "L'achat a été créé, mais son identifiant n'a pas été retourné. Le transport n'a pas pu être enregistré. Vérifiez l'achat avant de recommencer."
-      );
-
-      setSavingPurchase(false);
-      await loadPurchases();
-      return;
-    }
-
-    const { error: transportError } = await supabase
-      .from("supplier_purchases")
-      .update({ transport_cost: transportCost })
-      .eq("id", purchaseId);
-
-    if (transportError) {
-      console.error(
-        "Erreur enregistrement frais de transport :",
-        transportError
-      );
-
-      showNotification(
-        "error",
-        "L'achat a été créé, mais les frais de transport n'ont pas pu être enregistrés. Corrigez-les avant d'effectuer un paiement."
-      );
-
-      setSavingPurchase(false);
-      await loadPurchases();
-      return;
-    }
-
-    setSavingPurchase(false);
-    setShowPurchaseForm(false);
-    setPurchaseForm(createEmptyPurchaseForm());
 
     await loadPurchases();
 
+    setShowPurchaseForm(false);
+    setPurchaseForm(createEmptyPurchaseForm());
+
     showNotification(
       "success",
-      `Achat ${data?.reference ?? ""} enregistré avec ses frais de transport. Le stock n'a pas encore été augmenté.`
+      "Achat fournisseur enregistré avec succès."
     );
-  };
+  } catch (err) {
+    console.error("Erreur création achat :", err);
+
+    showNotification(
+      "error",
+      err instanceof Error
+        ? err.message
+        : "Impossible d'enregistrer l'achat."
+    );
+  } finally {
+    setSavingPurchase(false);
+  }
+};
+
 
   // ==================================================
   // RÉCEPTION D'UN ACHAT
@@ -2394,6 +2450,16 @@ function Fournisseurs() {
                     </strong>
                   </div>
 
+                  <div className="fournisseurs-financial-card">
+                    <span>Dette des produits</span>
+                    <strong>{formatAmount(supplierFinancialSummary.goodsDebt)}</strong>
+                  </div>
+
+                  <div className="fournisseurs-financial-card">
+                    <span>Dette du transport</span>
+                    <strong>{formatAmount(supplierFinancialSummary.transportDebt)}</strong>
+                  </div>
+
                   <div className="fournisseurs-financial-card paid">
                     <span>Total payé</span>
                     <strong>
@@ -2713,6 +2779,16 @@ function Fournisseurs() {
                     </strong>
                   </div>
 
+                  <div className="fournisseurs-financial-card">
+                    <span>Reste produits</span>
+                    <strong>{formatAmount(selectedPurchase.goodsRemaining)}</strong>
+                  </div>
+
+                  <div className="fournisseurs-financial-card">
+                    <span>Reste transport</span>
+                    <strong>{formatAmount(selectedPurchase.transportRemaining)}</strong>
+                  </div>
+
                   <div className="fournisseurs-financial-card paid">
                     <span>Déjà payé</span>
                     <strong>
@@ -2779,6 +2855,10 @@ function Fournisseurs() {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
+                        </span>
+
+                        <span>
+                          Affectation : {payment.allocationType === "legacy" ? "Ancien paiement (ventilation historique)" : payment.allocationType === "transport" ? "Transport" : "Produits"}
                         </span>
 
                         <span>
