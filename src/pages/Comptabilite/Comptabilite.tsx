@@ -49,6 +49,7 @@ interface Transaction {
   supplierPurchaseId: string | null;
   cashHolder: TransactionCashHolder;
   supplierOperationId: string | null;
+  transferId: string | null;
 }
 
 interface SupplierPurchase {
@@ -275,10 +276,6 @@ function Comptabilite() {
     },
   ]);
 
-  // const selectedPurchase = supplierPurchases.find(
-  //   (purchase) => purchase.id === allocationDrafts[0]?.purchaseId
-  // );
-
   const totalAllocationAmount = allocationDrafts.reduce(
     (total, allocation) => total + Number(allocation.amount || 0),
     0
@@ -294,7 +291,6 @@ function Comptabilite() {
     form.cashHolder === "company"
       ? actualCash?.company_cash_balance ?? 0
       : actualCash?.accountant_cash_balance ?? 0;
-
 
   const loadData = async () => {
     setLoading(true);
@@ -382,7 +378,10 @@ function Comptabilite() {
       const customers = (customersResult.data ?? []) as CustomerInfo[];
       const suppliers = (suppliersResult.data ?? []) as SupplierInfo[];
       const products = productsResult.data ?? [];
-      const productNameMap = new Map(products.map((product: any) => [product.id, product.name]));
+
+      const productNameMap = new Map(
+        products.map((product: any) => [product.id, product.name])
+      );
 
       const itemsData = purchaseItemsResult.data ?? [];
       const payments = (paymentsResult.data ?? []) as SupplierPayment[];
@@ -438,11 +437,17 @@ function Comptabilite() {
       }
 
       const customerMap = new Map<string, string>(
-        customers.map((customer): [string, string] => [customer.id, customer.name])
+        customers.map((customer): [string, string] => [
+          customer.id,
+          customer.name,
+        ])
       );
 
       const supplierMap = new Map<string, string>(
-        suppliers.map((supplier): [string, string] => [supplier.id, supplier.name])
+        suppliers.map((supplier): [string, string] => [
+          supplier.id,
+          supplier.name,
+        ])
       );
 
       const orderMap = new Map<string, OrderInfo>(
@@ -450,7 +455,10 @@ function Comptabilite() {
       );
 
       const purchaseMap = new Map<string, (typeof purchases)[number]>(
-        purchases.map((purchase): [string, (typeof purchases)[number]] => [purchase.id, purchase])
+        purchases.map((purchase): [string, (typeof purchases)[number]] => [
+          purchase.id,
+          purchase,
+        ])
       );
 
       const purchaseTotalMap = new Map<string, number>();
@@ -469,7 +477,9 @@ function Comptabilite() {
         purchase_id: item.purchase_id,
         product_id: item.product_id,
         total_cost: Number(item.total_cost || 0),
-        productName: (item.product_id && productNameMap.get(item.product_id)) || "Article",
+        productName:
+          (item.product_id && productNameMap.get(item.product_id)) ||
+          "Article",
       }));
 
       setPurchaseItems(formattedItems);
@@ -611,10 +621,14 @@ function Comptabilite() {
       setPaymentAllocations(allocations);
       setRawTransactions(transactionsData);
 
-      // Les mouvements générés par les nouvelles opérations sont
-      // représentés une seule fois par opération dans l'historique.
+      // Un transfert est composé de deux mouvements liés.
+      // On affiche uniquement sa sortie pour éviter les doublons.
       const formattedTransactions: Transaction[] = transactionsData
         .filter((row) => !row.supplier_payment_id)
+        .filter(
+          (row) =>
+            row.category !== "transfer" || row.direction === "outgoing"
+        )
         .map((row) => {
           const order = row.order_id
             ? orderMap.get(row.order_id)
@@ -661,11 +675,12 @@ function Comptabilite() {
             cashHolder:
               row.cash_holder === "company" ? "company" : "accountant",
             supplierOperationId: null,
+            transferId: row.transfer_id || null,
           };
         });
 
-      // Affichage des nouvelles opérations en une seule ligne,
-      // même lorsqu'elles utilisent les deux caisses.
+      // Les nouvelles opérations fournisseurs sont représentées
+      // une seule fois, même lorsqu'elles utilisent les deux caisses.
       payments.forEach((payment) => {
         const supplierName =
           supplierMap.get(payment.supplier_id) || "Fournisseur inconnu";
@@ -701,6 +716,7 @@ function Comptabilite() {
           supplierPurchaseId: null,
           cashHolder,
           supplierOperationId: payment.id,
+          transferId: null,
         });
       });
 
@@ -724,9 +740,8 @@ function Comptabilite() {
     loadData();
   }, [role]);
 
-  // Les statistiques utilisent les mouvements comptables réels.
-  // Les nouvelles opérations confirmées ont déjà leurs mouvements
-  // dans accounting_transactions.
+  // Les transferts ne sont pas des entrées ou dépenses.
+  // Les anciennes opérations "other" sont exclues du solde.
   const balance = useMemo(() => {
     return rawTransactions.reduce((total, transaction) => {
       if (
@@ -786,7 +801,8 @@ function Comptabilite() {
       .filter(
         (transaction) =>
           transaction.status === "pending" &&
-          transaction.cash_holder === "accountant"
+          transaction.cash_holder === "accountant" &&
+          transaction.direction === "outgoing"
       )
       .reduce(
         (total, transaction) => total + Number(transaction.amount || 0),
@@ -845,6 +861,8 @@ function Comptabilite() {
       amount: "",
       accountantFund: "",
       companyFund: "",
+      cashHolder:
+        category === "Transfert" ? "accountant" : previous.cashHolder,
     }));
 
     setAllocationDrafts([
@@ -855,15 +873,6 @@ function Comptabilite() {
         amount: "",
       },
     ]);
-  };
-
-  const handleDirectionChange = (direction: Direction) => {
-    if (!isAdmin) return;
-
-    setForm((previous) => ({
-      ...previous,
-      direction,
-    }));
   };
 
   const resetForm = () => {
@@ -946,12 +955,17 @@ function Comptabilite() {
 
         if (
           !allocation.purchaseId ||
-          !allocation.purchaseItemId ||
           !Number.isFinite(amount) ||
           amount <= 0
         ) {
           return true;
         }
+
+        if (allocation.allocationType === "transport") {
+          return Boolean(allocation.purchaseItemId);
+        }
+
+        if (!allocation.purchaseItemId) return true;
 
         const item = purchaseItems.find(
           (purchaseItem) =>
@@ -1036,7 +1050,10 @@ function Comptabilite() {
       const allocationsPayload = allocationDrafts.map((allocation) => ({
         purchase_id: allocation.purchaseId,
         allocation_type: allocation.allocationType,
-        purchase_item_id: allocation.purchaseItemId,
+        purchase_item_id:
+          allocation.allocationType === "goods"
+            ? allocation.purchaseItemId
+            : null,
         stock_lot_id: null,
         amount: Number(allocation.amount),
       }));
@@ -1083,7 +1100,9 @@ function Comptabilite() {
     }
 
     if (!form.party.trim()) {
-      setNotification("Veuillez renseigner le bénéficiaire ou l'origine.");
+      setNotification(
+        "Veuillez renseigner le bénéficiaire, l'origine ou le motif."
+      );
       return;
     }
 
@@ -1094,15 +1113,11 @@ function Comptabilite() {
       return;
     }
 
-    const status =
-      form.category === "Transfert" ? "pending" : "confirmed";
-
-    // Les dépenses ordinaires sont limitées à la trésorerie réellement
-    // détenue dans la caisse choisie, sans déduction des réserves.
+    // Les dépenses ordinaires sont vérifiées sur le solde réel
+    // de la caisse sélectionnée, sans déduire la réserve fournisseur.
     if (
       form.category !== "Transfert" &&
-      form.direction === "Sortie" &&
-      status === "confirmed"
+      form.direction === "Sortie"
     ) {
       const realCash =
         form.cashHolder === "company"
@@ -1120,12 +1135,43 @@ function Comptabilite() {
     setSaving(true);
 
     try {
+      // TRANSFERT INTERNE :
+      // la fonction SQL crée les deux mouvements liés.
+      // La caisse sélectionnée est la source.
+      if (form.category === "Transfert") {
+        const { error } = await supabase.rpc(
+          "register_accounting_transfer",
+          {
+            p_amount: ordinaryAmount,
+            p_transaction_date: transactionDate,
+            p_party: form.party.trim(),
+            p_payment_method: form.paymentMethod,
+            p_notes: form.notes.trim() || null,
+            p_from_cash_holder: form.cashHolder,
+          }
+        );
+
+        if (error) throw error;
+
+        resetForm();
+        setShowForm(false);
+
+        await loadData();
+
+        setNotification(
+          "Transfert enregistré en attente de confirmation."
+        );
+
+        return;
+      }
+
+      // Opération ordinaire : dépense ou autre sortie.
       const { error } = await supabase
         .from("accounting_transactions")
         .insert({
           category: getCategoryValue(form.category),
           direction: form.direction === "Entrée" ? "incoming" : "outgoing",
-          status,
+          status: "confirmed",
           amount: ordinaryAmount,
           transaction_date: transactionDate,
           supplier_purchase_id: null,
@@ -1145,11 +1191,7 @@ function Comptabilite() {
 
       await loadData();
 
-      setNotification(
-        status === "pending"
-          ? "Transfert enregistré en attente de vérification."
-          : "Opération enregistrée avec succès."
-      );
+      setNotification("Opération enregistrée avec succès.");
     } catch (error) {
       console.error("Erreur d'enregistrement :", error);
 
@@ -1184,15 +1226,26 @@ function Comptabilite() {
         );
 
         if (error) throw error;
-      } else if (
-        transaction.category === "Paiement fournisseur"
-      ) {
-        // Anciennes opérations uniquement : conserver la compatibilité
-        // avec l'historique enregistré avant le nouveau système.
+      } else if (transaction.category === "Paiement fournisseur") {
+        // Anciennes opérations uniquement.
         const { error } = await supabase.rpc(
           "confirm_supplier_payment",
           {
             p_transaction_id: transaction.id,
+          }
+        );
+
+        if (error) throw error;
+      } else if (transaction.category === "Transfert") {
+        if (!transaction.transferId) {
+          throw new Error("Identifiant du transfert manquant.");
+        }
+
+        // Confirme simultanément la sortie et l'entrée.
+        const { error } = await supabase.rpc(
+          "confirm_accounting_transfer",
+          {
+            p_transfer_id: transaction.transferId,
           }
         );
 
@@ -1273,6 +1326,11 @@ function Comptabilite() {
         (fund) => fund.payment_id === selectedTransaction.supplierOperationId
       )
     : [];
+
+  const transferDestination =
+    selectedTransaction?.cashHolder === "accountant"
+      ? "Vary Hikari"
+      : "Comptable";
 
   return (
     <div className="comptabilite-page">
@@ -1452,9 +1510,7 @@ function Comptabilite() {
               <strong>
                 {loading || !actualCash || !cashPosition
                   ? "..."
-                  : formatAmount(
-                      actualCash?.total_cash_balance ?? 0
-                    )}
+                  : formatAmount(actualCash.total_cash_balance)}
               </strong>
             </div>
 
@@ -1524,6 +1580,7 @@ function Comptabilite() {
               </p>
             </div>
           </div>
+
           <p className="comptabilite-allocation-note">
             Le disponible hors réserve correspond à la trésorerie réelle moins
             la réserve fournisseur. La réserve est informative et ne bloque pas
@@ -1592,6 +1649,9 @@ function Comptabilite() {
                         : transaction.cashHolder === "mixed"
                           ? "Deux caisses"
                           : "Caisse comptable"}
+                      {transaction.category === "Transfert"
+                        ? ` → ${transferDestination}`
+                        : ""}
                     </span>
                   </div>
 
@@ -1780,7 +1840,11 @@ function Comptabilite() {
                 {form.category !== "Paiement fournisseur" && (
                   <>
                     <div className="comptabilite-field">
-                      <label>Caisse concernée</label>
+                      <label>
+                        {form.category === "Transfert"
+                          ? "Caisse source"
+                          : "Caisse concernée"}
+                      </label>
                       <select
                         value={form.cashHolder}
                         onChange={(event) =>
@@ -1799,7 +1863,7 @@ function Comptabilite() {
                         </option>
                       </select>
 
-                      {form.direction === "Sortie" && actualCash && (
+                      {actualCash && (
                         <span className="comptabilite-field-hint">
                           Solde réel de cette caisse :{" "}
                           <strong>
@@ -1809,37 +1873,21 @@ function Comptabilite() {
                       )}
                     </div>
 
-                    {form.category === "Transfert" && (
-                      <div className="comptabilite-field">
-                        <label>Sens du transfert</label>
-                        <select
-                          value={form.direction}
-                          onChange={(event) =>
-                            handleDirectionChange(
-                              event.target.value as Direction
-                            )
-                          }
-                          disabled={saving}
-                        >
-                          <option value="Sortie">
-                            Vers l'entreprise (sortie)
-                          </option>
-                          <option value="Entrée">
-                            Reçu de l'entreprise (entrée)
-                          </option>
-                        </select>
-                      </div>
-                    )}
-
                     <div className="comptabilite-field">
                       <label>
-                        {form.direction === "Entrée"
-                          ? "Origine"
-                          : "Bénéficiaire / Motif"}
+                        {form.category === "Transfert"
+                          ? "Motif du transfert"
+                          : form.direction === "Entrée"
+                            ? "Origine"
+                            : "Bénéficiaire / Motif"}
                       </label>
                       <input
                         type="text"
-                        placeholder="Nom ou description..."
+                        placeholder={
+                          form.category === "Transfert"
+                            ? "Ex : Versement à Vary Hikari"
+                            : "Nom ou description..."
+                        }
                         value={form.party}
                         onChange={(event) =>
                           setForm((previous) => ({
@@ -1894,8 +1942,10 @@ function Comptabilite() {
                       <div className="comptabilite-confirm-info">
                         <Clock size={15} />
                         <span>
-                          Ce transfert sera enregistré en attente. Il ne
-                          modifiera pas le solde avant confirmation.
+                          Le transfert partira de la caisse sélectionnée vers
+                          l'autre caisse. Il restera en attente jusqu'à sa
+                          confirmation. Les deux caisses seront mises à jour
+                          ensemble.
                         </span>
                       </div>
                     )}
@@ -1979,14 +2029,16 @@ function Comptabilite() {
                                 Sélectionner un approvisionnement
                               </option>
 
-                              {supplierPurchases.filter((item) => item.availableAmount > 0).map((item) => (
-                                <option
-                                  key={item.id}
-                                  value={item.id}
-                                >
-                                  {item.reference} — {item.supplierName}
-                                </option>
-                              ))}
+                              {supplierPurchases
+                                .filter((item) => item.availableAmount > 0)
+                                .map((item) => (
+                                  <option
+                                    key={item.id}
+                                    value={item.id}
+                                  >
+                                    {item.reference} — {item.supplierName}
+                                  </option>
+                                ))}
                             </select>
                           </div>
 
@@ -2048,43 +2100,41 @@ function Comptabilite() {
                                 </select>
                               </div>
 
-                              <div className="comptabilite-field">
-                                <label>
-                                  {allocation.allocationType === "goods"
-                                    ? "Article concerné"
-                                    : "Article de rattachement"}
-                                </label>
-                                <select
-                                  value={allocation.purchaseItemId}
-                                  onChange={(event) =>
-                                    updateAllocation(index, {
-                                      purchaseItemId: event.target.value,
-                                    })
-                                  }
-                                  required
-                                  disabled={saving}
-                                >
-                                  <option value="">
-                                    Sélectionner un article
-                                  </option>
-
-                                  {items.map((item) => (
-                                    <option
-                                      key={item.id}
-                                      value={item.id}
-                                    >
-                                      {item.productName} —{" "}
-                                      {formatAmount(item.total_cost)}
+                              {allocation.allocationType === "goods" ? (
+                                <div className="comptabilite-field">
+                                  <label>Article concerné</label>
+                                  <select
+                                    value={allocation.purchaseItemId}
+                                    onChange={(event) =>
+                                      updateAllocation(index, {
+                                        purchaseItemId: event.target.value,
+                                      })
+                                    }
+                                    required
+                                    disabled={saving}
+                                  >
+                                    <option value="">
+                                      Sélectionner un article
                                     </option>
-                                  ))}
-                                </select>
-                                {allocation.allocationType === "transport" && (
-                                  <span className="comptabilite-field-hint">
-                                    L'article sert uniquement à rattacher le
-                                    transport à cet approvisionnement.
+
+                                    {items.map((item) => (
+                                      <option key={item.id} value={item.id}>
+                                        {item.productName} —{" "}
+                                        {formatAmount(item.total_cost)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              ) : (
+                                <div className="comptabilite-confirm-info">
+                                  <Truck size={15} />
+                                  <span>
+                                    Le transport est rattaché directement à cet
+                                    approvisionnement. Aucun article ni lot
+                                    n'est nécessaire.
                                   </span>
-                                )}
-                              </div>
+                                </div>
+                              )}
                             </>
                           )}
 
@@ -2354,11 +2404,20 @@ function Comptabilite() {
                   </strong>
                 </div>
 
+                {selectedTransaction.category === "Transfert" && (
+                  <div>
+                    <span>Destination</span>
+                    <strong>{transferDestination}</strong>
+                  </div>
+                )}
+
                 <div>
                   <span>
-                    {selectedTransaction.direction === "Entrée"
-                      ? "Origine"
-                      : "Bénéficiaire"}
+                    {selectedTransaction.category === "Transfert"
+                      ? "Motif"
+                      : selectedTransaction.direction === "Entrée"
+                        ? "Origine"
+                        : "Bénéficiaire"}
                   </span>
                   <strong>{selectedTransaction.party}</strong>
                 </div>
@@ -2450,7 +2509,9 @@ function Comptabilite() {
                   <Clock size={15} />
                   <span>
                     {isAdmin
-                      ? "Vérifie que l'argent a réellement été reçu ou envoyé avant de confirmer cette opération."
+                      ? selectedTransaction.category === "Transfert"
+                        ? "Vérifie que le transfert a réellement été effectué avant de confirmer. Les deux caisses seront mises à jour ensemble."
+                        : "Vérifie que l'argent a réellement été reçu ou envoyé avant de confirmer cette opération."
                       : "Cette opération est en attente de vérification. Seul l'administrateur peut la confirmer."}
                   </span>
                 </div>
