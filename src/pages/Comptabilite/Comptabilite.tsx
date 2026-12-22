@@ -186,6 +186,8 @@ const getCategoryLabel = (category: string): Category => {
       return "Dépense";
     case "transfer":
       return "Transfert";
+    case "other_expense":
+    case "other":
     default:
       return "Autre sortie";
   }
@@ -202,7 +204,8 @@ const getCategoryValue = (category: Category) => {
     case "Transfert":
       return "transfer";
     default:
-      return "other";
+      // Nouveau code distinct de l'ancien ajustement historique "other".
+      return "other_expense";
   }
 };
 
@@ -1171,7 +1174,7 @@ function Comptabilite() {
         .insert({
           category: getCategoryValue(form.category),
           direction: form.direction === "Entrée" ? "incoming" : "outgoing",
-          status: "confirmed",
+          status: form.direction === "Sortie" ? "pending" : "confirmed",
           amount: ordinaryAmount,
           transaction_date: transactionDate,
           supplier_purchase_id: null,
@@ -1191,7 +1194,11 @@ function Comptabilite() {
 
       await loadData();
 
-      setNotification("Opération enregistrée avec succès.");
+      setNotification(
+        form.direction === "Sortie"
+          ? "Sortie enregistrée en attente de vérification."
+          : "Entrée enregistrée avec succès."
+      );
     } catch (error) {
       console.error("Erreur d'enregistrement :", error);
 
@@ -1278,36 +1285,53 @@ function Comptabilite() {
     }
   };
 
-  const cancelSupplierPayment = async (paymentId: string) => {
+  const cancelTransaction = async (transaction: Transaction) => {
     if (!isAdmin || saving) return;
+
+    if (transaction.status !== "En attente") {
+      setNotification("Cette opération n'est plus en attente.");
+      return;
+    }
 
     setSaving(true);
     setNotification("");
 
     try {
-      const { error } = await supabase.rpc(
-        "cancel_supplier_payment_operation",
-        {
-          p_payment_id: paymentId,
+      if (transaction.supplierOperationId) {
+        const { error } = await supabase.rpc(
+          "cancel_supplier_payment_operation",
+          { p_payment_id: transaction.supplierOperationId }
+        );
+        if (error) throw error;
+      } else if (transaction.category === "Transfert") {
+        if (!transaction.transferId) {
+          throw new Error("Identifiant du transfert manquant.");
         }
-      );
 
-      if (error) throw error;
+        const { error } = await supabase
+          .from("accounting_transactions")
+          .update({ status: "cancelled" })
+          .eq("transfer_id", transaction.transferId)
+          .eq("status", "pending");
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("accounting_transactions")
+          .update({ status: "cancelled" })
+          .eq("id", transaction.id)
+          .eq("status", "pending");
+        if (error) throw error;
+      }
 
       setSelectedTransaction(null);
-
       await loadData();
-
-      setNotification(
-        "Paiement annulé. Les allocations en attente ont été libérées."
-      );
+      setNotification("Opération annulée. Aucun mouvement de trésorerie n'a été effectué.");
     } catch (error) {
       console.error("Erreur d'annulation :", error);
-
       setNotification(
         getErrorMessage(error)
           ? `Impossible d'annuler : ${getErrorMessage(error)}`
-          : "Impossible d'annuler ce paiement."
+          : "Impossible d'annuler cette opération."
       );
     } finally {
       setSaving(false);
@@ -1650,7 +1674,7 @@ function Comptabilite() {
                           ? "Deux caisses"
                           : "Caisse comptable"}
                       {transaction.category === "Transfert"
-                        ? ` → ${transferDestination}`
+                        ? ` → ${transaction.cashHolder === "accountant" ? "Vary Hikari" : "Comptable"}`
                         : ""}
                     </span>
                   </div>
@@ -2527,22 +2551,16 @@ function Comptabilite() {
                 Fermer
               </button>
 
-              {isAdmin &&
-                selectedTransaction.status === "En attente" &&
-                selectedTransaction.supplierOperationId && (
-                  <button
-                    className="comptabilite-cancel-button"
-                    onClick={() =>
-                      cancelSupplierPayment(
-                        selectedTransaction.supplierOperationId!
-                      )
-                    }
-                    disabled={saving}
-                  >
-                    <X size={14} />
-                    Annuler le paiement
-                  </button>
-                )}
+              {isAdmin && selectedTransaction.status === "En attente" && (
+                <button
+                  className="comptabilite-cancel-button"
+                  onClick={() => cancelTransaction(selectedTransaction)}
+                  disabled={saving}
+                >
+                  <X size={14} />
+                  Annuler l'opération
+                </button>
+              )}
 
               {isAdmin && selectedTransaction.status === "En attente" && (
                 <button
