@@ -34,6 +34,7 @@ type Transaction = {
   transaction_date: string;
   description: string | null;
   party: string | null;
+  cash_holder: string | null;
 };
 
 type StockLot = {
@@ -102,74 +103,87 @@ function Dashboard() {
     setLoading(true);
     setError("");
 
-    const [
-      ordersResult,
-      transactionsResult,
-      stockLotsResult,
-      productsResult,
-      customersResult,
-      movementsResult,
-    ] = await Promise.all([
-      supabase
-        .from("orders")
-        .select("id, reference, order_date, status, payment_status, product_total")
-        .order("order_date", { ascending: false }),
+    try {
+      const [
+        ordersResult,
+        transactionsResult,
+        stockLotsResult,
+        productsResult,
+        customersResult,
+        movementsResult,
+      ] = await Promise.all([
+        supabase
+          .from("orders")
+          .select(
+            "id, reference, order_date, status, payment_status, product_total"
+          )
+          .order("order_date", { ascending: false }),
 
-      supabase
-        .from("accounting_transactions")
-        .select("id, category, direction, status, amount, transaction_date, description, party")
-        .order("transaction_date", { ascending: false }),
+        supabase
+          .from("accounting_transactions")
+          .select(
+            "id, category, direction, status, amount, transaction_date, description, party, cash_holder"
+          )
+          .order("transaction_date", { ascending: false }),
 
-      supabase
-        .from("stock_lots")
-        .select("product_id, remaining_quantity"),
+        supabase
+          .from("stock_lots")
+          .select("product_id, remaining_quantity"),
 
-      supabase
-        .from("products")
-        .select("id, name, unit, is_active"),
+        supabase
+          .from("products")
+          .select("id, name, unit, is_active"),
 
-      supabase
-        .from("customers")
-        .select("id", { count: "exact", head: true }),
+        supabase
+          .from("customers")
+          .select("id", { count: "exact", head: true }),
 
-      supabase
-        .from("stock_movements")
-        .select("id, movement_type, quantity, created_at, reason")
-        .order("created_at", { ascending: false })
-        .limit(10),
-    ]);
+        supabase
+          .from("stock_movements")
+          .select("id, movement_type, quantity, created_at, reason")
+          .order("created_at", { ascending: false })
+          .limit(10),
+      ]);
 
-    const queryErrors = [
-      ordersResult.error,
-      transactionsResult.error,
-      stockLotsResult.error,
-      productsResult.error,
-      customersResult.error,
-      movementsResult.error,
-    ].filter(Boolean);
+      const queryErrors = [
+        ordersResult.error,
+        transactionsResult.error,
+        stockLotsResult.error,
+        productsResult.error,
+        customersResult.error,
+        movementsResult.error,
+      ].filter(Boolean);
 
-    if (queryErrors.length > 0) {
-      console.error("Erreur chargement Dashboard :", queryErrors);
-      setError("Certaines données du tableau de bord n'ont pas pu être chargées.");
+      if (queryErrors.length > 0) {
+        console.error("Erreur chargement Dashboard :", queryErrors);
+        throw new Error(
+          "Certaines données du tableau de bord n'ont pas pu être chargées."
+        );
+      }
+
+      setOrders((ordersResult.data || []) as Order[]);
+      setTransactions((transactionsResult.data || []) as Transaction[]);
+      setStockLots((stockLotsResult.data || []) as StockLot[]);
+      setProducts((productsResult.data || []) as Product[]);
+      setCustomersCount(customersResult.count || 0);
+      setStockMovements((movementsResult.data || []) as StockMovement[]);
+    } catch (error) {
+      console.error("Erreur chargement Dashboard :", error);
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Impossible de charger les données du tableau de bord."
+      );
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setOrders((ordersResult.data || []) as Order[]);
-    setTransactions((transactionsResult.data || []) as Transaction[]);
-    setStockLots((stockLotsResult.data || []) as StockLot[]);
-    setProducts((productsResult.data || []) as Product[]);
-    setCustomersCount(customersResult.count || 0);
-    setStockMovements((movementsResult.data || []) as StockMovement[]);
-
-    setLoading(false);
   };
 
   useEffect(() => {
     loadDashboard();
   }, []);
 
-  // Commandes prises en compte dans le chiffre d'affaires
+  // Commandes prises en compte dans le chiffre d'affaires.
   const paidOrders = useMemo(
     () =>
       orders.filter(
@@ -180,7 +194,7 @@ function Dashboard() {
     [orders]
   );
 
-  // Indicateurs principaux
+  // Chiffre d'affaires.
   const totalRevenue = useMemo(
     () =>
       paidOrders.reduce(
@@ -190,6 +204,7 @@ function Dashboard() {
     [paidOrders]
   );
 
+  // Stock physique.
   const totalStock = useMemo(
     () =>
       stockLots.reduce(
@@ -204,50 +219,52 @@ function Dashboard() {
     [products]
   );
 
-  // const stockByProduct = useMemo(() => {
-  //   const stock = new Map<string, number>();
-
-  //   stockLots.forEach((lot) => {
-  //     stock.set(
-  //       lot.product_id,
-  //       (stock.get(lot.product_id) || 0) +
-  //         Number(lot.remaining_quantity || 0)
-  //     );
-  //   });
-
-  //   return stock;
-  // }, [stockLots]);
-
-  // const lowStockCount = useMemo(
-  //   () => 0,
-  //   []
-  // );
-
-  // Situation comptable : uniquement les transactions confirmées
-  const confirmedTransactions = useMemo(
-    () => transactions.filter((transaction) => transaction.status === "confirmed"),
-    [transactions]
-  );
+  // Situation comptable :
+  // uniquement la caisse du comptable,
+  // les opérations confirmées,
+  // sans transferts ni anciennes opérations "other".
+ const confirmedTransactions = useMemo(
+  () =>
+    transactions.filter(
+      (transaction) =>
+        transaction.status === "confirmed" &&
+        transaction.cash_holder === "accountant" &&
+        transaction.category !== "other"
+    ),
+  [transactions]
+);
 
   const totalIncoming = useMemo(
     () =>
       confirmedTransactions
-        .filter((transaction) => transaction.direction === "incoming")
-        .reduce((total, transaction) => total + Number(transaction.amount || 0), 0),
+        .filter(
+          (transaction) => transaction.direction === "incoming"
+        )
+        .reduce(
+          (total, transaction) =>
+            total + Number(transaction.amount || 0),
+          0
+        ),
     [confirmedTransactions]
   );
 
   const totalOutgoing = useMemo(
     () =>
       confirmedTransactions
-        .filter((transaction) => transaction.direction === "outgoing")
-        .reduce((total, transaction) => total + Number(transaction.amount || 0), 0),
+        .filter(
+          (transaction) => transaction.direction === "outgoing"
+        )
+        .reduce(
+          (total, transaction) =>
+            total + Number(transaction.amount || 0),
+          0
+        ),
     [confirmedTransactions]
   );
 
   const balance = totalIncoming - totalOutgoing;
 
-  // Graphique des ventes des 7 derniers jours
+  // Graphique des ventes des 7 derniers jours.
   const salesData = useMemo(() => {
     const days: SalesDay[] = [];
     const today = new Date();
@@ -266,7 +283,8 @@ function Dashboard() {
           return orderDate >= date && orderDate < nextDate;
         })
         .reduce(
-          (total, order) => total + Number(order.product_total || 0),
+          (total, order) =>
+            total + Number(order.product_total || 0),
           0
         );
 
@@ -281,25 +299,34 @@ function Dashboard() {
     return days;
   }, [paidOrders]);
 
-  const maxSales = Math.max(...salesData.map((day) => day.amount), 1);
+  const maxSales = Math.max(
+    ...salesData.map((day) => day.amount),
+    1
+  );
 
-  // Activité récente
+  // Activité récente.
   const activities = useMemo(() => {
-    const orderActivities: Activity[] = orders.slice(0, 5).map((order) => ({
-      id: `order-${order.id}`,
-      title: `Commande ${order.reference}`,
-      description:
-        order.status === "cancelled"
-          ? "Commande annulée"
-          : `${formatAmount(Number(order.product_total || 0))} · ${
-              order.status === "confirmed" ? "Confirmée" : "En attente"
-            }`,
-      date: order.order_date,
-      type: "order",
-    }));
+    const orderActivities: Activity[] = orders
+      .slice(0, 5)
+      .map((order) => ({
+        id: `order-${order.id}`,
+        title: `Commande ${order.reference}`,
+        description:
+          order.status === "cancelled"
+            ? "Commande annulée"
+            : `${formatAmount(Number(order.product_total || 0))} · ${
+                order.status === "confirmed"
+                  ? "Confirmée"
+                  : "En attente"
+              }`,
+        date: order.order_date,
+        type: "order",
+      }));
 
     const transactionActivities: Activity[] = transactions
-      .filter((transaction) => transaction.status === "confirmed")
+      .filter(
+        (transaction) => transaction.status === "confirmed"
+      )
       .slice(0, 5)
       .map((transaction) => ({
         id: `transaction-${transaction.id}`,
@@ -311,9 +338,14 @@ function Dashboard() {
             : transaction.category === "customer_payment"
               ? "Paiement client"
               : "Opération comptable"),
-        description: `${transaction.direction === "incoming" ? "Entrée" : "Sortie"} · ${formatAmount(Number(transaction.amount || 0))}`,
+        description: `${
+          transaction.direction === "incoming" ? "Entrée" : "Sortie"
+        } · ${formatAmount(Number(transaction.amount || 0))}`,
         date: transaction.transaction_date,
-        type: transaction.direction === "incoming" ? "incoming" : "outgoing",
+        type:
+          transaction.direction === "incoming"
+            ? "incoming"
+            : "outgoing",
       }));
 
     const movementActivities: Activity[] = stockMovements
@@ -326,7 +358,9 @@ function Dashboard() {
             : movement.movement_type === "exit"
               ? "Sortie de stock"
               : "Mouvement de stock",
-        description: movement.reason || `${formatQuantity(Number(movement.quantity || 0))} unités`,
+        description:
+          movement.reason ||
+          `${formatQuantity(Number(movement.quantity || 0))} unités`,
         date: movement.created_at,
         type: "stock",
       }));
@@ -337,7 +371,9 @@ function Dashboard() {
       ...movementActivities,
     ]
       .sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+        (a, b) =>
+          new Date(b.date).getTime() -
+          new Date(a.date).getTime()
       )
       .slice(0, 7);
   }, [orders, transactions, stockMovements]);
@@ -345,7 +381,9 @@ function Dashboard() {
   const cards = [
     {
       title: "Commandes",
-      value: String(orders.filter((order) => order.status !== "cancelled").length),
+      value: String(
+        orders.filter((order) => order.status !== "cancelled").length
+      ),
       description: "Commandes non annulées",
       icon: ShoppingBag,
     },
@@ -383,7 +421,9 @@ function Dashboard() {
       <div className="dashboard-welcome">
         <div>
           <h2>Vue d'ensemble</h2>
-          <p>Retrouvez ici les informations principales de votre activité.</p>
+          <p>
+            Retrouvez ici les informations principales de votre activité.
+          </p>
         </div>
 
         <button
@@ -420,7 +460,6 @@ function Dashboard() {
               <div className="dashboard-card-info">
                 <h3>{card.title}</h3>
                 <strong>{card.value}</strong>
-                {/* <p>{card.description}</p> */}
               </div>
             </div>
           );
@@ -451,8 +490,13 @@ function Dashboard() {
           ) : (
             <div className="dashboard-activities">
               {activities.map((activity) => (
-                <div className="dashboard-activity" key={activity.id}>
-                  <div className={`dashboard-activity-icon ${activity.type}`}>
+                <div
+                  className="dashboard-activity"
+                  key={activity.id}
+                >
+                  <div
+                    className={`dashboard-activity-icon ${activity.type}`}
+                  >
                     {activity.type === "order" ? (
                       <ShoppingBag size={14} />
                     ) : activity.type === "incoming" ? (
@@ -481,7 +525,9 @@ function Dashboard() {
           <div className="dashboard-panel-heading">
             <div>
               <h3>Situation financière</h3>
-              <p>Résumé des mouvements financiers confirmés</p>
+              <p>
+                Résumé des mouvements financiers confirmés
+              </p>
             </div>
 
             <Wallet size={15} />
@@ -502,7 +548,9 @@ function Dashboard() {
 
             <div>
               <span>Solde comptable</span>
-              <strong className={balance < 0 ? "negative" : "positive"}>
+              <strong
+                className={balance < 0 ? "negative" : "positive"}
+              >
                 {formatAmount(balance)}
               </strong>
             </div>
@@ -527,16 +575,28 @@ function Dashboard() {
 
         <div className="dashboard-chart">
           {salesData.map((day, index) => (
-            <div className="dashboard-chart-column" key={`${day.label}-${index}`}>
+            <div
+              className="dashboard-chart-column"
+              key={`${day.label}-${index}`}
+            >
               <strong>
-                {day.amount > 0 ? formatAmount(day.amount) : "—"}
+                {day.amount > 0
+                  ? formatAmount(day.amount)
+                  : "—"}
               </strong>
 
               <div className="dashboard-chart-track">
                 <div
                   className="dashboard-chart-bar"
                   style={{
-                    height: `${day.amount > 0 ? Math.max((day.amount / maxSales) * 100, 4) : 0}%`,
+                    height: `${
+                      day.amount > 0
+                        ? Math.max(
+                            (day.amount / maxSales) * 100,
+                            4
+                          )
+                        : 0
+                    }%`,
                   }}
                 />
               </div>
