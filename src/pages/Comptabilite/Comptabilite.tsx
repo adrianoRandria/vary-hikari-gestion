@@ -129,11 +129,14 @@ interface ActualCashPosition {
   company_cash_balance: number;
   total_cash_balance: number;
 }
-
 interface OrderInfo {
   id: string;
   reference: string;
   customer_id: string | null;
+  order_date: string;
+  status: string;
+  payment_receiver: string;
+  product_total: number;
 }
 
 interface CustomerInfo {
@@ -319,9 +322,17 @@ function Comptabilite() {
           .select("*")
           .order("transaction_date", { ascending: false }),
 
-        supabase
-          .from("orders")
-          .select("id, reference, customer_id"),
+      supabase
+        .from("orders")
+        .select(`
+          id,
+          reference,
+          customer_id,
+          order_date,
+          status,
+          payment_receiver,
+          product_total
+        `),
 
         supabase
           .from("supplier_purchases")
@@ -626,12 +637,15 @@ function Comptabilite() {
 
       // Un transfert est composé de deux mouvements liés.
       // On affiche uniquement sa sortie pour éviter les doublons.
+      // const formattedTransactions: Transaction[] = transactionsData
+      //   .filter((row) => !row.supplier_payment_id)
+      //   .filter(
+      //     (row) =>
+      //       row.category !== "transfer" || row.direction === "outgoing"
+      //   )
+      //   .map((row) => {
       const formattedTransactions: Transaction[] = transactionsData
         .filter((row) => !row.supplier_payment_id)
-        .filter(
-          (row) =>
-            row.category !== "transfer" || row.direction === "outgoing"
-        )
         .map((row) => {
           const order = row.order_id
             ? orderMap.get(row.order_id)
@@ -682,8 +696,42 @@ function Comptabilite() {
           };
         });
 
-      // Les nouvelles opérations fournisseurs sont représentées
-      // une seule fois, même lorsqu'elles utilisent les deux caisses.
+      // Ajouter les commandes confirmées payées à Vary Hikari
+// qui ne possèdent pas déjà une transaction comptable.
+const existingOrderIds = new Set(
+  transactionsData
+    .map((transaction) => transaction.order_id)
+    .filter(Boolean)
+);
+
+orders.forEach((order) => {
+  if (
+    order.status !== "confirmed" ||
+    order.payment_receiver !== "company" ||
+    existingOrderIds.has(order.id)
+  ) {
+    return;
+  }
+
+  formattedTransactions.push({
+    id: `order-${order.id}`,
+    reference: order.reference,
+    date: order.order_date,
+    category: "Paiement client",
+    categoryCode: "customer_payment",
+    direction: "Entrée",
+    party: customerMap.get(order.customer_id || "") || "Client",
+    amount: Number(order.product_total || 0),
+    paymentMethod: "—",
+    status: "Confirmé",
+    notes: `Commande ${order.reference}`,
+    orderId: order.id,
+    supplierPurchaseId: null,
+    cashHolder: "company",
+    supplierOperationId: null,
+    transferId: null,
+  });
+});
       payments.forEach((payment) => {
         const supplierName =
           supplierMap.get(payment.supplier_id) || "Fournisseur inconnu";
@@ -723,12 +771,23 @@ function Comptabilite() {
         });
       });
 
-      formattedTransactions.sort(
-        (a, b) =>
-          new Date(b.date).getTime() - new Date(a.date).getTime()
-      );
+      // formattedTransactions.sort(
+      //   (a, b) =>
+      //     new Date(b.date).getTime() - new Date(a.date).getTime()
+      // );
+     formattedTransactions.sort(
+  (a, b) =>
+    new Date(b.date).getTime() - new Date(a.date).getTime()
+);
 
-      setTransactions(formattedTransactions);
+setTransactions(formattedTransactions);
+      console.log(
+        "ENTRÉES CLIENT EN HISTORIQUE :",
+        formattedTransactions.filter(
+          (transaction) =>
+            transaction.categoryCode === "customer_payment"
+        )
+      );
     } catch (error) {
       console.error("Erreur de chargement comptable :", error);
       setNotification(
@@ -849,6 +908,17 @@ function Comptabilite() {
       return matchesSearch && matchesDirection && matchesStatus;
     });
   }, [transactions, search, filterDirection, filterStatus]);
+  console.log("TOTAL TRANSACTIONS :", transactions.length);
+console.log("TOTAL AFFICHÉ :", filteredTransactions.length);
+console.table(
+  filteredTransactions.map((t) => ({
+    reference: t.reference,
+    date: t.date,
+    category: t.category,
+    direction: t.direction,
+    amount: t.amount,
+  }))
+);
 
   const displayedBalance =
     actualCash?.accountant_cash_balance ?? balance;
